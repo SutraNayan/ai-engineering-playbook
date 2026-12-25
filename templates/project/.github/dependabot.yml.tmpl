@@ -1,0 +1,27 @@
+# Dependabot settings for $name, written by `playbook init` from playbook $version.
+# Once a week, Dependabot opens a pull request when a pinned CI action or a
+# pre-commit hook has a newer release. Its pull requests go through CI and
+# scripts/merge like any other change.
+#
+# Its commit messages start "build(deps): " (commit-message, below), so they are
+# Conventional Commits. Dependabot cannot add the Built-with trailer, so in CI
+# scripts/check lets its commits off the trailer, and only after GitHub confirms
+# the commit is Dependabot's own and verified. Options:
+# https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+# (commit-message: prefix, include: scope; checked 2026-12-08).
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "build"
+      include: "scope"
+  - package-ecosystem: "pre-commit"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "build"
+      include: "scope"

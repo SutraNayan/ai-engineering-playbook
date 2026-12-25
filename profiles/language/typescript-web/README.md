@@ -1,0 +1,22 @@
+# TypeScript web profile: how a web front end's code is checked
+
+For the code of a web front end (what runs in the visitor's browser), written in TypeScript. A new project gets a `web/` folder with its settings, a `src/` code folder and a first test. A small project's `src/` holds one rules module, `rules.ts`, with no browser or framework code, and runs only CQ-1, CQ-3 and RE-2. A full project's `src/` has four folders (core, api, features, styles) and runs every row below. Every check runs in `web/` with Node.js and the tools `scripts/setup` installs there.
+
+| Question | The tool, in plain words | Who publishes it | Threshold | Gaps |
+|---|---|---|---|---|
+| CQ-1 Style and formatting | Prettier lays out the code; ESLint checks for common mistakes | Prettier team, since 2016 (new); ESLint team, since 2013; each about 800 million downloads a month | No problems | None |
+| CQ-2 Names follow the standard | ESLint with typescript-eslint's naming rule | typescript-eslint team, since 2019; about 500 million downloads a month | No problems | None |
+| CQ-3 Types are checked | TypeScript's compiler, strict: checks every value is the type the code says | Microsoft | No errors | Kept at TypeScript 6 until typescript-eslint supports TypeScript 7 |
+| CQ-4 Functions stay simple | ESLint's complexity rule: counts the paths through each function | ESLint team | At most 10 per function | None |
+| CQ-6 The core imports nothing from outer layers | dependency-cruiser: fails if `core` uses `api`, `features` or `styles` | Sander Verweij, since 2016; about 41 million downloads a month (new) | No broken rule | None |
+| RE-2 Tests run, with a coverage floor | Vitest runs the tests and measures how much code they run | Vitest team, since 2021 | At least 80% of lines | None |
+| RE-3 Mutation testing | Stryker: makes small changes to the core's code and checks a test fails for each | Stryker Mutator team, since 2016; about 32 million downloads a month (new) | At least 60% of changes caught (proposed, as for Python) | Nightly and before releases only, to save CI minutes. Until the core has code, it passes without a score, because Stryker finds nothing to change |
+| SE-2 Code security patterns | semgrep with its TypeScript rules: looks for unsafe code | Semgrep Inc., since 2020 | No finding | Its version (1.188.0) is fixed in the check command; change it by hand. The rules are downloaded from semgrep.dev on every run. They are the same 74 rules as semgrep's JavaScript set, mostly about risky calls to known libraries: a test with a plain `eval` was not flagged |
+| SE-3 Dependency audit | npm audit: checks every installed package against known security holes | npm (GitHub) | Code that ships to visitors: no known hole at all. Development tools: no high or critical hole | Today every package is a development tool (nothing ships to visitors yet), so in practice only high and critical holes fail the check; moderate and low ones are shown but pass. This is because on 2026-12-08 Stryker and Lighthouse CI bring three moderate holes: one has no fix yet, one needs a newer major version of a part Lighthouse CI uses, and `npm audit fix` can fix the third. The owner decides whether to keep this. Automatic update requests for npm packages are not switched on: Dependabot only watches the CI steps and pre-commit hooks |
+| PE-1 Performance budgets | No tool here | Not applicable | Not applicable | Budgets are set per product type (the web app profile sets page-speed budgets) |
+
+Before each commit: the style check (CQ-1) and the type check (CQ-3).
+
+Setup: `scripts/setup` installs the packages into `web/node_modules`. The first setup writes `web/package-lock.json`, the list of exact versions. Commit `package-lock.json` after that first setup; from then on every computer and CI installs exactly those versions. The versions are kept in `web/package.json` and `web/package-lock.json`, not in the profile, which gives only the first ones (with the web app profile, its tools too). To change a version, run `npm install --save-dev --save-exact <tool>@<version>` in `web/`, which updates both files, and commit them. CI uses Node.js 26, the current long-term support release; your computer needs Node.js 22 (22.22.2 or later), 24 (24.15.0 or later) or 26.
+
+ESLint, TypeScript, Vitest, semgrep and npm audit were chosen for Maya; ESLint, typescript-eslint and TypeScript are used in the portfolio. Prettier, dependency-cruiser and Stryker are new. Every maker was checked on 2026-12-08; the full records, with sources, are in `profile.toml`.

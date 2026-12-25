@@ -1,0 +1,3 @@
+# The commands scripts/setup runs, one per line.
+uv sync
+if [ "${PLAYBOOK_SETUP_CI:-}" = 1 ]; then echo "pre-commit hooks not installed (--ci): CI runs every check itself"; else uv run pre-commit install; fi

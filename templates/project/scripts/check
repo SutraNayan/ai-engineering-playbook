@@ -1,0 +1,282 @@
+#!/usr/bin/env bash
+# Run every check this project has and write the report. Works on macOS bash 3.2 and Linux.
+#
+#   scripts/check            every check, except the slow ones marked nightly
+#   scripts/check --all      the nightly checks too (CI runs this nightly and before releases)
+#   scripts/check --record   also write the results into docs/QUALITY.md
+#   scripts/check --base REF for a pull request: say which lane the change takes, check the
+#                            message of every commit since REF (such as origin/main), and skip
+#                            a check whose folder nothing changed in. If it cannot tell what
+#                            changed, it runs the check.
+#
+# It runs every check, even after one fails, and prints one line per check:
+# PASS, FAIL or SKIP, the question ID from docs/QUALITY.md, and the tool.
+# The report is .check-report/latest.md; each check's output is in .check-report/.
+# It exits 1 if any check failed.
+set -u
+
+cd "$(dirname "$0")/.." || exit 1
+
+usage() {
+  printf 'usage: scripts/check [--all] [--record] [--base REF]\n'
+}
+
+all=0
+record=0
+base=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --all) all=1 ;;
+    --record) record=1 ;;
+    --base)
+      if [ $# -lt 2 ] || [ -z "$2" ]; then
+        printf 'scripts/check: --base needs a branch or commit, such as origin/main\n' >&2
+        usage >&2
+        exit 2
+      fi
+      base="$2"
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      printf 'scripts/check: unknown option %s\n' "$1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
+
+REPORT=".check-report"
+ROWS="$REPORT/rows.md"
+TAB=$(printf '\t')
+rm -rf "$REPORT"
+mkdir -p "$REPORT"
+: >"$ROWS"
+started=$(date '+%Y-%m-%d %H:%M')
+number=0
+passed=0
+failed=0
+skipped=0
+
+# add_row ID TOOL RESULT OUTPUT: add a row to the report and count the result.
+add_row() {
+  printf '| %s | %s | %s | %s |\n' "$1" "$(printf '%s' "$2" | sed 's/|/\\|/g')" "$3" "$4" >>"$ROWS"
+  case "$3" in
+    PASS) passed=$((passed + 1)) ;;
+    FAIL) failed=$((failed + 1)) ;;
+    SKIP) skipped=$((skipped + 1)) ;;
+  esac
+}
+
+# skip ID TOOL REASON
+skip() {
+  printf 'SKIP %s %s (%s)\n' "$1" "$2" "$3"
+  add_row "$1" "$2" SKIP "$3"
+}
+
+# run_step ID TOOL WORKDIR COMMAND [HINT]: run COMMAND with bash in WORKDIR (empty: the
+# project root). HINT, if given, is added to the FAIL line.
+run_step() {
+  number=$((number + 1))
+  log="$1-$number.log"
+  dir="."
+  if [ -n "$3" ]; then
+    dir="$3"
+  fi
+  printf '$ %s\n(in %s)\n\n' "$4" "$dir" >"$REPORT/$log"
+  if (cd "$dir" && bash -c "$4") </dev/null >>"$REPORT/$log" 2>&1; then
+    printf 'PASS %s %s\n' "$1" "$2"
+    add_row "$1" "$2" PASS "[output]($log)"
+  else
+    if [ -n "${5:-}" ]; then
+      printf 'FAIL %s %s (%s)\n' "$1" "$2" "$5"
+    else
+      printf 'FAIL %s %s\n' "$1" "$2"
+    fi
+    tail -n 20 "$REPORT/$log" | sed 's/^\(.\)/    \1/'
+    printf '    (full output: %s/%s)\n' "$REPORT" "$log"
+    add_row "$1" "$2" FAIL "[output]($log)"
+  fi
+}
+
+# With --base, say which lane the change takes. If the checker cannot tell (the base is
+# missing, the history is shallow), say so and carry on: that is information, not a failure.
+lane_line=""
+if [ -n "$base" ]; then
+  if lane_out=$(scripts/py scripts/playbook_check.py lane --base "$base" 2>&1); then
+    lane_line="Lane: $lane_out"
+  else
+    lane_out=${lane_out#lane: cannot tell the lane: }
+    lane_line="Lane: cannot tell: $lane_out"
+  fi
+  printf '%s\n' "$lane_line"
+fi
+
+# unchanged_workdir WORKDIR: succeed only if --base is given, --all is not, and the checker
+# proved nothing the check covers changed: it exited 0 and printed exactly "skip". Any other
+# answer (a crash, another exit code, other output) means the check runs.
+unchanged_workdir() {
+  [ -n "$base" ] && [ "$all" -eq 0 ] || return 1
+  answer=$(scripts/py scripts/playbook_check.py needs-run --base "$base" --workdir "$1" 2>/dev/null) || return 1
+  [ "$answer" = "skip" ]
+}
+
+# The profile checks, from .playbook/checks.tsv: ID, tool, schedule, workdir, command.
+if [ -f .playbook/checks.tsv ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      '' | '#'*) continue ;;
+    esac
+    id=${line%%"$TAB"*}
+    line=${line#*"$TAB"}
+    tool=${line%%"$TAB"*}
+    line=${line#*"$TAB"}
+    schedule=${line%%"$TAB"*}
+    line=${line#*"$TAB"}
+    workdir=${line%%"$TAB"*}
+    cmd=${line#*"$TAB"}
+    if [ "$schedule" = "nightly" ] && [ "$all" -eq 0 ]; then
+      skip "$id" "$tool" nightly
+    elif [ -n "$workdir" ] && unchanged_workdir "$workdir"; then
+      skip "$id" "$tool" "nothing changed in $workdir/"
+    else
+      run_step "$id" "$tool" "$workdir" "$cmd"
+    fi
+  done <.playbook/checks.tsv
+else
+  printf 'FAIL EN-2 checks.tsv (.playbook/checks.tsv is missing: run playbook audit)\n'
+  add_row EN-2 checks.tsv FAIL ".playbook/checks.tsv is missing"
+fi
+
+# The kit's own checks.
+run_step CQ-5 structure "" "scripts/py scripts/playbook_check.py structure"
+run_step EN-7 adapters "" "scripts/py scripts/playbook_check.py adapters"
+run_step SE-6 workflows "" "scripts/py scripts/playbook_check.py workflows"
+
+# Dependabot's commits cannot carry the Built-with trailer, so one is let off it (its first
+# line is still checked) when GitHub itself vouches for it: in CI, with GH_TOKEN set, GitHub
+# says the commit's author is Dependabot's address, its committer is GitHub, and its
+# signature is verified. Anyone can type that address into a commit, so the address alone
+# lets nothing off, and without GitHub's answer (as on a person's computer) nothing is.
+DEPENDABOT='49699333+dependabot[bot]@users.noreply.github.com'
+
+# dependabot_verified SHA: succeed only if GitHub confirms SHA is Dependabot's own commit.
+dependabot_verified() {
+  if [ -z "${GH_TOKEN:-}" ] || [ -z "${GITHUB_REPOSITORY:-}" ] || ! command -v gh >/dev/null 2>&1; then
+    return 1
+  fi
+  verdict=$(gh api "repos/$GITHUB_REPOSITORY/commits/$1" --jq "if .commit.author.email == \"$DEPENDABOT\" and .commit.committer.email == \"noreply@github.com\" and .commit.verification.verified == true then \"yes\" else \"no\" end" 2>/dev/null) || return 1
+  [ "$verdict" = "yes" ]
+}
+
+# With --base, every commit since the base: the message of each non-merge commit in
+# BASE..HEAD. A commit GitHub vouches for as Dependabot's is let off the trailer.
+check_every_commit() {
+  exempt=""
+  dependabot_seen=0
+  for sha in $(git rev-list --reverse --no-merges "$base..HEAD" 2>/dev/null); do
+    if [ "$(git log -1 --format=%ae "$sha")" = "$DEPENDABOT" ]; then
+      if dependabot_verified "$sha"; then
+        exempt="$exempt --exempt $sha"
+      else
+        dependabot_seen=1
+      fi
+    fi
+  done
+  hint=""
+  if [ "$dependabot_seen" -eq 1 ]; then
+    hint="a commit from Dependabot's address is let off the Built-with trailer only in CI, where GitHub confirms it is Dependabot's own verified commit"
+  fi
+  tool="commit-msgs"
+  if [ -n "$exempt" ]; then
+    tool="commit-msgs (Dependabot's commits, verified by GitHub: no Built-with trailer)"
+  fi
+  quoted=$(printf '%q' "$base")
+  run_step CQ-7 "$tool" "" "scripts/py scripts/playbook_check.py commit-msgs --base $quoted$exempt" "$hint"
+}
+
+# The latest commit's message. For a merge commit, which git or GitHub writes (CI on a
+# pull request checks one out), the message checked is that of the commit merged in.
+if [ -e .git ] && git rev-parse --verify -q HEAD >/dev/null 2>&1 && [ -n "$base" ]; then
+  check_every_commit
+elif [ -e .git ] && git rev-parse --verify -q HEAD >/dev/null 2>&1; then
+  latest="HEAD"
+  if git rev-parse --verify -q "HEAD^2" >/dev/null 2>&1; then
+    latest="HEAD^2"
+  fi
+  hint=""
+  subject=$(git log -1 --format=%s HEAD)
+  case "$subject" in
+    "Merge "*)
+      if [ "$latest" = "HEAD" ] && [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" = "true" ]; then
+        hint="shallow checkout: HEAD is a merge commit but the commit it merges in was not fetched, so its message cannot be checked; CI needs fetch-depth: 0"
+      fi
+      ;;
+  esac
+  git log -1 --format=%B "$latest" >"$REPORT/commit-msg.txt"
+  author=$(git log -1 --format=%ae "$latest")
+  if [ "$author" = "$DEPENDABOT" ] && dependabot_verified "$(git rev-parse "$latest")"; then
+    run_step CQ-7 "commit-msg (Dependabot's commit, verified by GitHub: no Built-with trailer)" "" "scripts/py scripts/playbook_check.py commit-msg --no-trailer $REPORT/commit-msg.txt"
+  else
+    if [ -z "$hint" ] && [ "$author" = "$DEPENDABOT" ]; then
+      hint="a commit from Dependabot's address is let off the Built-with trailer only in CI, where GitHub confirms it is Dependabot's own verified commit"
+    fi
+    run_step CQ-7 commit-msg "" "scripts/py scripts/playbook_check.py commit-msg $REPORT/commit-msg.txt" "$hint"
+  fi
+else
+  skip CQ-7 commit-msg "no commits yet"
+fi
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  printf 'FAIL SE-1 gitleaks (not installed: run scripts/doctor)\n'
+  add_row SE-1 gitleaks FAIL "not installed: run scripts/doctor"
+elif [ -e .git ]; then
+  run_step SE-1 gitleaks "" "gitleaks git --redact --no-banner ."
+else
+  run_step SE-1 gitleaks "" "gitleaks dir --redact --no-banner ."
+fi
+
+# The report.
+mode="scripts/check"
+if [ "$all" -eq 1 ]; then
+  mode="$mode --all"
+fi
+if [ -n "$base" ]; then
+  mode="$mode --base $base"
+fi
+summary="$passed passed, $failed failed, $skipped skipped"
+{
+  printf '# Check report\n\n'
+  printf 'Date: %s\n' "$started"
+  printf 'Command: %s\n' "$mode"
+  if [ -n "$lane_line" ]; then
+    printf '%s\n' "$lane_line"
+  fi
+  printf 'Result: %s\n\n' "$summary"
+  printf "Each check's output is in the file linked from its row.\n\n"
+  printf '| ID | Check | Result | Output |\n'
+  printf '|---|---|---|---|\n'
+  cat "$ROWS"
+} >"$REPORT/latest.md"
+rm -f "$ROWS"
+
+printf '\n%s. Report: %s/latest.md\n' "$summary" "$REPORT"
+
+if [ "$record" -eq 1 ]; then
+  if scripts/py scripts/playbook_check.py record "$REPORT/latest.md"; then
+    printf 'Recorded the results in docs/QUALITY.md\n'
+  else
+    printf 'Could not record the results in docs/QUALITY.md (see above)\n'
+    failed=$((failed + 1))
+  fi
+fi
+
+if [ "$failed" -gt 0 ]; then
+  printf 'Some checks failed\n'
+  exit 1
+fi
+printf 'All checks passed\n'

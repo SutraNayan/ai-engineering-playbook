@@ -1,0 +1,22 @@
+name = "web-app"
+kind = "product"
+summary = "README.md"
+requires = []
+setup = []
+ci_setup = []
+precommit = []
+
+[answers.RE-4]
+tool = "echo-RE-4"
+command = "echo RE-4"
+publisher = "Example Org; example.org/tool; checked 2026-12-07"
+
+[answers.AC-1]
+tool = "echo-AC-1"
+command = "echo AC-1"
+publisher = "Example Org; example.org/tool; checked 2026-12-07"
+
+[answers.PE-1]
+tool = "echo-PE-1"
+command = "echo PE-1"
+publisher = "Example Org; example.org/tool; checked 2026-12-07"

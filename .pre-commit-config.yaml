@@ -1,0 +1,32 @@
+default_install_hook_types: [pre-commit, commit-msg, pre-push]
+default_stages: [pre-commit]
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+      - id: ruff-format
+  - repo: local
+    hooks:
+      - id: pyright
+        name: pyright
+        entry: uv run pyright
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: playbook-commit-msg
+        name: commit message (CQ-7)
+        entry: scripts/py scripts/playbook_check.py commit-msg
+        language: system
+        stages: [commit-msg]
+      - id: playbook-pre-push
+        name: no push to main
+        entry: scripts/py scripts/playbook_check.py pre-push
+        language: system
+        stages: [pre-push]
+        pass_filenames: false
+        always_run: true

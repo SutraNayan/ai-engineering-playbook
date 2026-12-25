@@ -1,0 +1,260 @@
+# The TypeScript web profile: which tool answers each quality question for the
+# code of a web front end written in TypeScript, run with Node.js and npm.
+# `playbook init` copies in web/: its settings (package.json, tsconfig.json,
+# eslint.config.js, vitest.config.ts), its code folder src/ and a first test.
+# files/shared goes to every project. Small projects also get files/small: one
+# rules module, src/rules.ts, with no browser or framework code (ADR-0014,
+# decision 5).
+# Full projects get files/full: the four folders core, api, features and
+# styles, with dependency-cruiser and Stryker set up for them.
+#
+# Publisher records: Maya, an earlier project, chose Vite + TypeScript, ESLint, Vitest, Semgrep and npm audit; the
+# portfolio already uses ESLint
+# 10.16.0, @eslint/js 10.0.1, typescript-eslint and TypeScript 6. Prettier,
+# Stryker and dependency-cruiser are new. Every fact below was checked on
+# 2026-12-08 against the npm registry (`npm view`: licence, repository, first
+# publish, the pinned version's date), api.npmjs.org (downloads from 2026-11-07
+# to 2026-12-06) and, for the new tools, the source repo's history (`git
+# clone --filter=tree:0`: first and last commit, commits per author). A figure
+# that could not be checked says "not confirmed".
+#
+# Every check runs in web/ (workdir) and calls the tool in web/node_modules/.bin,
+# so it uses the versions in web/package-lock.json and never downloads one.
+# (`npx --no` was tried and is not used: on npm 10.9.9 it still ran a tool that
+# was not installed.)
+#
+# Versions: package.json pins each tool exactly; package-lock.json, written by the
+# first setup, pins everything they need. TypeScript is 6.0.3, not 7.0.2:
+# typescript-eslint 8.75.0 declares `typescript: ">=4.8.4 <6.1.0"` (npm view
+# typescript-eslint peerDependencies). The engines floor, ^22.22.2 || ^24.15.0 ||
+# >=26.0.0, is the strictest any pinned tool declares (stylelint 18.2.0, which the
+# web-app profile adds); Node 22.23.5 runs it. npm does not refuse other versions
+# unless told to; CI uses Node 26 (ci_setup below).
+#
+# Where each setting and flag was confirmed (all on 2026-12-08):
+# - ESLint 10.16.0: defineConfig, globalIgnores, files and extends in
+#   docs/src/use/configure/configuration-files.md and ignore.md at tag v10.16.0
+#   (https://eslint.org/docs/latest/use/configure/); --rule in
+#   docs/src/use/command-line-interface.md; the Node.js API's ESLint class,
+#   ruleFilter, overrideConfig, lintFiles, loadFormatter and getErrorResults in
+#   docs/src/integrate/nodejs-api.md; the complexity rule in docs/src/rules/complexity.md.
+#   Run here: a bad name and an 11-path function each fail only their own check.
+# - typescript-eslint 8.75.0: tseslint.configs.recommended with ESLint's
+#   defineConfig in docs/getting-started/Quickstart.mdx; naming-convention's
+#   default options and the requiresQuotes example in
+#   packages/eslint-plugin/docs/rules/naming-convention.mdx at tag v8.75.0
+#   (https://typescript-eslint.io/rules/naming-convention/).
+# - TypeScript 6.0.3: every compilerOptions key in tsconfig.json was accepted by
+#   `tsc -p .`; strict is on (https://www.typescriptlang.org/tsconfig/).
+# - Prettier 3.10.2: --check, and that it follows .gitignore in the folder it runs
+#   in, in docs/ignore.md at tag 3.10.2 (https://prettier.io/docs/ignore).
+# - Vitest 5.1.2: test.include, coverage.provider, coverage.include,
+#   coverage.reporter in docs/config/coverage.md; --coverage.thresholds.lines in
+#   docs/guide/cli-generated.md at tag v5.1.2 (https://vitest.dev/config/coverage).
+#   Run here: lines below the floor fail with "does not meet global threshold".
+#   A test file that ends the run early (ruling R39) cannot pass: Vitest runs test
+#   files in worker processes and turns process.exit there into an error,
+#   "process.exit unexpectedly called" (packages/vitest/src/runtime/workers/base.ts
+#   at tag v5.1.2), and a worker that ends any other way is an error too ("Worker
+#   exited unexpectedly", packages/vitest/src/node/pools/poolRunner.ts). Tried on
+#   2026-12-14 with process.exit(0) at the top of a test file and inside a test,
+#   process.reallyExit(0) and SIGKILL: each made RE-2 fail. So RE-2 needs no
+#   results file.
+# - dependency-cruiser 18.9.0: the config file is found without --config (since
+#   v13), forbidden rules with from.path and to.path, options.doNotFollow and
+#   options.tsConfig in doc/cli.md, doc/rules-reference.md and
+#   doc/options-reference.md at tag v18.9.0. Run here: core importing api, or a
+#   stylesheet, fails.
+# - Stryker 10.1.1: testRunner, mutate, reporters, cleanTempDir, thresholds (no
+#   command-line form) and the json reporter's default file
+#   reports/mutation/mutation.json in docs/configuration.md at tag v10.1.1
+#   (https://stryker-mutator.io/docs/stryker-js/configuration/); the mutation score
+#   (killed + timeout) / (killed + timeout + survived + no coverage) in
+#   https://stryker-mutator.io/docs/General/faq/.
+# - semgrep 1.188.0: as in python-service. https://semgrep.dev/c/p/typescript
+#   answered 200; its 74 rules are the same file as p/javascript.
+# - npm 10.9.9: `npm ci` fails when package.json and package-lock.json disagree
+#   (docs/lib/content/commands/npm-ci.md); `npm audit` --audit-level and --omit
+#   (docs/lib/content/commands/npm-audit.md), both at tag v10.9.9.
+# - Node.js: https://raw.githubusercontent.com/nodejs/Release/main/schedule.json
+#   lists v26 (Lithium) as LTS since 2026-10-28, so it is the Active LTS on
+#   2026-12-08; v24 and v22 are in maintenance. nodejs.org/dist/index.json: latest
+#   v26.14.0 (2026-11-30).
+# - actions/setup-node v7.2.0: inputs in its action.yml; with no node-version
+#   input it leaves the runner's Node as it is (src/main.ts), so the version is set.
+#
+# RE-3: Stryker 10.1.1 on the empty skeleton makes no mutants and exits 0, with
+# the score "n/a"; with survivors it also exits 0 (`thresholds.break` is null and
+# has no command-line form). So the command reads Stryker's json report: with no
+# mutants it passes and says why; otherwise it fails below ${RE-3}. Tried here: an
+# empty core passed with that message; a core function with no tests gave
+# "mutation score: 0% of 7 mutants caught; pass mark 60%" and failed; with
+# edge-case tests it gave 100% and passed. A test file that ends the run early
+# (ruling R39) cannot switch RE-3 off: Stryker runs the tests through Vitest, in
+# Vitest's worker processes (@stryker-mutator/vitest-runner 10.1.1 sets only the pool
+# and maxWorkers: 1, dist/src/vitest-test-runner.js), so that file's tests are left out
+# and the mutants are scored with the tests that did run. Tried on 2026-12-14 with
+# process.exit(0) and process.reallyExit(0): weak tests still scored 50% and failed.
+#
+# SE-3: a full audit fails today on development tools only: Stryker 10.1.1 needs
+# minimatch 10.2.6 (moderate, "No fix available") and typed-rest-client 2.3.1,
+# which needs a vulnerable qs (moderate); the web-app's Lighthouse CI adds glob
+# through chrome-launcher (moderate; npm offers only a breaking fix). So the check fails on any known hole in what
+# ships to users (--omit=dev) and on high or critical holes in everything. Moderate
+# holes in the tools are printed but do not fail it. The owner decides this.
+name = "typescript-web"
+kind = "language"
+summary = "README.md"
+requires = []
+
+code_roots = ["web/src"]
+
+# Installs the packages web/package.json lists into web/node_modules. The first run
+# writes web/package-lock.json; once it is committed, setup installs exactly what it
+# lists and fails if package.json and package-lock.json disagree.
+setup = [
+  "cd web && if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi",
+]
+
+# setup-node installs Node.js 26, the Active LTS on 2026-12-08 (git ls-remote
+# https://github.com/actions/setup-node: tag v7.2.0 = 8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce,
+# a commit of 2026-12-01, the latest tag). setup-uv installs uv for the semgrep
+# check (SE-2), pinned as in python-service.
+ci_setup = [
+  { uses = "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0", with = { node-version = "26" } },
+  "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2",
+]
+
+# The fast checks that also run before each commit.
+precommit = ["CQ-1", "CQ-3"]
+
+# The config files its checks read: package.json (scripts, dependencies), tsconfig.json (tsc),
+# eslint.config.js (CQ-1, CQ-2, CQ-4), vitest.config.ts (RE-2), stryker.config.json (RE-3)
+# and .dependency-cruiser.json (CQ-6). A change that edits one is a careful change.
+guard_rails = [
+  "web/package.json",
+  "web/tsconfig.json",
+  "web/eslint.config.js",
+  "web/vitest.config.ts",
+  "web/stryker.config.json",
+  "web/.dependency-cruiser.json",
+]
+
+[[files]]
+path = "files/shared"
+
+[[files]]
+path = "files/small"
+max_size = "small"
+
+[[files]]
+path = "files/full"
+min_size = "full"
+
+[[folder]]
+path = "web"
+holds = "The web front end: its settings (package.json, package-lock.json), its code and its tests"
+
+[[folder]]
+path = "web/src"
+holds = "The front end's code: its rules in rules.ts, with no browser or framework code"
+max_size = "small"
+
+[[folder]]
+path = "web/src"
+holds = "The front end's code, in four folders: core, api, features and styles"
+min_size = "full"
+
+[[folder]]
+path = "web/src/core"
+holds = "The business rules, in plain TypeScript; imports nothing from api, features or styles"
+min_size = "full"
+
+[[folder]]
+path = "web/src/api"
+holds = "The contract: how the screens call the server"
+min_size = "full"
+
+[[folder]]
+path = "web/src/features"
+holds = "What the screens do, one folder per feature, using the core rules and the api"
+min_size = "full"
+
+[[folder]]
+path = "web/src/styles"
+holds = "The look of the screens: colours, fonts and spacing"
+min_size = "full"
+
+[[folder]]
+path = "web/tests"
+holds = "The front end's tests, named after the requirements they prove"
+
+[tools.node]
+publisher = "OpenJS Foundation's Node.js project, MIT licence; github.com/nodejs/node; v26 (Lithium) is the Active LTS since 2026-10-28, latest v26.14.0 (2026-11-30), per nodejs.org/dist/index.json and the nodejs/Release schedule; npm 10.9.9 comes with Node 22; used in the portfolio; checked 2026-12-08"
+
+[tools.setup-node]
+publisher = "GitHub (actions organisation), MIT licence; github.com/actions/setup-node; first commit 2019-08-03, 123 authors, latest release v7.2.0 (commit of 2026-12-01); usage figures not confirmed (GitHub's API was not reachable from here); checked 2026-12-08"
+
+[tools.setup-uv]
+publisher = "Astral (astral-sh organisation; most commits by Kevin Stillhammer), MIT licence; github.com/astral-sh/setup-uv; first commit 2024-08-23, latest release v10.4.2 (commit of 2026-12-02); usage figures not confirmed (GitHub's API was not reachable from here); also in python-service; checked 2026-12-08"
+
+[answers.CQ-1]
+tool = "Prettier and ESLint"
+command = "node_modules/.bin/prettier --check . && node_modules/.bin/eslint --rule '{\"@typescript-eslint/naming-convention\": \"off\", \"complexity\": \"off\"}' ."
+workdir = "web"
+publisher = "Prettier: the Prettier team (most commits by fisker Cheung; 874 authors), MIT licence; github.com/prettier/prettier; first commit 2016-11-29, on npm since 2017-01-10, pinned 3.10.2 (2026-12-03, the latest), last commit 2026-12-08, about 793 million downloads last month; new, not used in Maya. ESLint: the ESLint team (OpenJS Foundation project), MIT licence; github.com/eslint/eslint; on npm since 2013-07-04, pinned 10.16.0 (2026-11-27, the latest) with @eslint/js 10.0.1, about 877 million downloads last month; chosen in Maya, used in the portfolio; typescript-eslint as in CQ-2; checked 2026-12-08"
+
+[answers.CQ-2]
+tool = "ESLint, typescript-eslint's naming-convention rule"
+command = "node --input-type=module -e \"import { ESLint } from 'eslint'; const eslint = new ESLint({ ruleFilter: ({ ruleId }) => ruleId === '@typescript-eslint/naming-convention' }); const results = await eslint.lintFiles(['.']); console.log((await eslint.loadFormatter('stylish')).format(results)); process.exitCode = ESLint.getErrorResults(results).length > 0 ? 1 : 0;\""
+workdir = "web"
+publisher = "typescript-eslint team (Brad Zacher, James Henry and Josh Goldberg made most commits; 875 authors), MIT licence; github.com/typescript-eslint/typescript-eslint; first commit 2019-01-13, the typescript-eslint package on npm since 2019-08-13, pinned 8.75.0 (2026-12-07, the latest), last commit 2026-12-08, about 500 million downloads last month; used in the portfolio, not in Maya; runs inside ESLint (see CQ-1); checked 2026-12-08"
+
+[answers.CQ-3]
+tool = "TypeScript compiler (tsc), strict mode"
+command = "node_modules/.bin/tsc -p ."
+workdir = "web"
+publisher = "Microsoft, Apache-2.0 licence; github.com/microsoft/TypeScript; on npm since 2012-10-01, pinned 6.0.3 (2026-04-16; 7.0.2 of 2026-07-08 is newer but typescript-eslint 8.75.0 supports below 6.1.0 only), about 1.8 billion downloads last month; chosen in Maya, used in the portfolio; checked 2026-12-08"
+
+[answers.CQ-4]
+tool = "ESLint, complexity rule"
+command = "node --input-type=module -e \"import { ESLint } from 'eslint'; const eslint = new ESLint({ overrideConfig: { rules: { complexity: ['error', ${CQ-4}] } }, ruleFilter: ({ ruleId }) => ruleId === 'complexity' }); const results = await eslint.lintFiles(['.']); console.log((await eslint.loadFormatter('stylish')).format(results)); process.exitCode = ESLint.getErrorResults(results).length > 0 ? 1 : 0;\""
+workdir = "web"
+publisher = "The ESLint team (OpenJS Foundation project), MIT licence; github.com/eslint/eslint; on npm since 2013-07-04, pinned 10.16.0 (2026-11-27, the latest), about 877 million downloads last month; chosen in Maya, used in the portfolio; checked 2026-12-08"
+threshold = { value = 10, direction = "max", unit = "complexity per function" }
+
+[answers.CQ-6]
+tool = "dependency-cruiser"
+command = "node_modules/.bin/depcruise src"
+workdir = "web"
+publisher = "Sander Verweij (author and main maintainer, about 2,400 of the commits under two names; 67 authors), MIT licence; github.com/sverweij/dependency-cruiser; first commit 2016-11-17, on npm since 2016-11-20, pinned 18.9.0 (2026-11-22, the latest), last commit 2026-12-07, about 40.6 million downloads last month; new, not used in Maya; checked 2026-12-08"
+
+[answers.RE-2]
+tool = "Vitest with its v8 coverage"
+command = "node_modules/.bin/vitest run --coverage --coverage.thresholds.lines=${RE-2}"
+workdir = "web"
+publisher = "The Vitest team (npm maintainers include Anthony Fu, Ari Perkkiö and Evan You), MIT licence; github.com/vitest-dev/vitest; vitest on npm since 2021-12-03 and @vitest/coverage-v8 since 2023-06-06, both pinned 5.1.2 (2026-11-25, the latest), about 793 million and 276 million downloads last month; Vitest chosen in Maya; checked 2026-12-08"
+threshold = { value = 80, direction = "min", unit = "% lines" }
+
+[answers.RE-3]
+tool = "Stryker, on the core"
+command = "node_modules/.bin/stryker run && node -e \"const report = JSON.parse(require('node:fs').readFileSync('reports/mutation/mutation.json', 'utf8')); const states = Object.values(report.files).flatMap((file) => file.mutants.map((mutant) => mutant.status)); const count = (...names) => states.filter((state) => names.includes(state)).length; const caught = count('Killed', 'Timeout'); const valid = caught + count('Survived', 'NoCoverage'); if (valid === 0) { console.log('RE-3 passes without a score: src/core has no code to change yet, so Stryker made no mutants'); } else { const score = (100 * caught) / valid; console.log('mutation score: ' + score.toFixed(0) + '% of ' + valid + ' mutants caught; pass mark ${RE-3}%'); process.exitCode = score < ${RE-3} ? 1 : 0; }\""
+workdir = "web"
+schedule = "nightly"
+publisher = "The Stryker Mutator team (most commits by Nico Jansen, 1,159 besides the bots; 165 authors), Apache-2.0 licence; github.com/stryker-mutator/stryker-js; first commit 2016-02-16, @stryker-mutator/core on npm since 2019-02-13, @stryker-mutator/core and vitest-runner pinned 10.1.1 (2026-10-23, the latest), last commit 2026-12-04, about 32 million and 22 million downloads last month; new, not used in Maya; checked 2026-12-08"
+threshold = { value = 60, direction = "min", unit = "% mutants killed" }
+
+[answers.SE-2]
+tool = "semgrep, TypeScript rules (p/typescript)"
+command = "uvx semgrep@1.188.0 scan --config p/typescript --error --metrics=off --quiet src"
+workdir = "web"
+publisher = "Semgrep Inc., LGPL-2.1 licence; github.com/semgrep/semgrep; on PyPI since 2020-05-06, latest release 1.188.0 (2026-12-02), about 24 million downloads last month (pypistats.org); the p/typescript rules come from Semgrep's registry at semgrep.dev; chosen in Maya; checked 2026-12-08"
+
+[answers.SE-3]
+tool = "npm audit"
+command = "npm audit --omit=dev && npm audit --audit-level=high"
+workdir = "web"
+publisher = "npm, owned by GitHub (a Microsoft company), Artistic-2.0 licence; github.com/npm/cli; the audit command reads GitHub's advisory database; npm 10.9.9 comes with Node 22; chosen in Maya; checked 2026-12-08"
+
+[answers.PE-1]
+gap = "budgets are set per product type"

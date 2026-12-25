@@ -1,0 +1,22 @@
+# The map: each top-level folder and what it holds.
+# The structure check fails when a file sits in a folder this map does not list.
+# When you add a folder, add a [[folder]] table for it in the same change.
+# code_roots lists the folders that hold code; the language profiles fill it in.
+
+code_roots = $code_roots
+ignore = [
+  ".git",
+  ".venv",
+  "node_modules",
+  ".check-report",
+  ".pytest_cache",
+  ".ruff_cache",
+  ".mypy_cache",
+  "__pycache__",
+  ".idea",
+  ".vscode",
+]
+
+$lanes
+
+$folders

@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Run Python 3.11 or newer, whatever this computer has. Use it like `python`:
+#   scripts/py scripts/playbook_check.py structure
+# The Mac's own python3 is 3.9, too old for the checker (it needs tomllib).
+# Tries a local python3.14 .. python3.11, then python3, then uv.
+# Works on macOS bash 3.2 and Linux.
+#
+# The uv form below was confirmed with `uv run --help` on uv 0.11.32 (2026-12-14):
+#   --no-project    "Avoid discovering the project or workspace"
+#   --no-config     "Avoid discovering configuration files (`pyproject.toml`, `uv.toml`)"
+#                   (without it, a uv.toml in the current folder still steers uv)
+#   -p, --python    "The Python interpreter to use for the run environment"
+# It takes a version request such as '>=3.11', and uv fetches one if none is installed.
+set -u
+
+for candidate in python3.14 python3.13 python3.12 python3.11 python3; do
+  if command -v "$candidate" >/dev/null 2>&1 &&
+    "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 11))' >/dev/null 2>&1; then
+    exec "$candidate" "$@"
+  fi
+done
+
+if command -v uv >/dev/null 2>&1; then
+  exec uv run --no-project --no-config --python '>=3.11' python "$@"
+fi
+
+printf '%s\n' 'scripts/py: needs Python 3.11 or newer. Install uv (https://docs.astral.sh/uv/) and run scripts/setup.' >&2
+exit 127

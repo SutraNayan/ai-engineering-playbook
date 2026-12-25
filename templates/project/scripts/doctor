@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Show which AI tools and other tools are installed on this computer, their versions,
+# and whether each is signed in where the tool has a documented way to ask.
+# Works on macOS bash 3.2 and Linux. It only reports: it changes nothing and always exits 0.
+# It never prints tokens: sign-in commands' output is thrown away; only their exit code is used.
+#
+# Sign-in is asked with (see docs/setup/README.md):
+#   claude auth status    exits 0 when signed in, 1 when not
+#   codex login status    exits 0 when signed in
+#   gh auth status        exits 1 when there is a sign-in problem
+# Gemini CLI documents no such command, so its sign-in is not checked.
+# uv, node and gitleaks need no sign-in.
+set -u
+
+cd "$(dirname "$0")/.." || exit 1
+
+# first_line: print the first line of standard input.
+first_line() {
+  IFS= read -r line || [ -n "$line" ]
+  printf '%s' "$line"
+}
+
+# sign_in TOOL: print the sign-in state of TOOL.
+sign_in() {
+  case "$1" in
+    claude) status="claude auth status" login="claude auth login" ;;
+    codex) status="codex login status" login="codex login" ;;
+    gh) status="gh auth status" login="gh auth login" ;;
+    gemini)
+      printf 'sign-in not checked'
+      return 0
+      ;;
+    *)
+      printf 'no sign-in needed'
+      return 0
+      ;;
+  esac
+  if $status </dev/null >/dev/null 2>&1; then
+    printf 'signed in'
+  else
+    printf 'not signed in (run: %s)' "$login"
+  fi
+}
+
+printf 'Tools on this computer:\n\n'
+for tool in claude codex gemini gh uv node gitleaks; do
+  if command -v "$tool" >/dev/null 2>&1; then
+    version=$("$tool" --version </dev/null 2>/dev/null | first_line)
+    if [ -z "$version" ]; then
+      version="version unknown"
+    fi
+    printf '%s: installed, %s, %s\n' "$tool" "$version" "$(sign_in "$tool")"
+  else
+    printf '%s: missing\n' "$tool"
+  fi
+done
+printf 'python: %s (scripts/py)\n' "$(scripts/py --version </dev/null 2>&1 | first_line)"
+exit 0

@@ -1,0 +1,9 @@
+# Codex project settings. Codex reads AGENTS.md on its own, so the rules live there, not here.
+# Codex uses this file only after you trust the project.
+# Both settings were checked against Codex's documentation on 2026-12-07.
+
+# Codex stops and asks you before a command that needs your approval.
+approval_policy = "on-request"
+
+# Commands Codex runs may change files inside this project folder only.
+sandbox_mode = "workspace-write"

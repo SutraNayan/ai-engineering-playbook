@@ -1,0 +1,37 @@
+# Quality: how $name is checked
+
+This is the trust statement for $name. In short:
+
+$trust_statement
+
+Each sentence names the questions that back it. Anyone who opens this repo can check every line.
+
+## How to read this file
+
+- Each row in the table below is one question from the playbook release named in `.playbook-version`, and says what answers it here.
+- A row that starts with "gap" is not covered yet, and gives the reason. Nothing is left out without saying so.
+- One command, `scripts/check`, runs every check. `scripts/check --record` writes its latest results at the end of this file.
+- The setup guide, `docs/setup/README.md`, says which setup steps CI proves automatically and which are manual.
+- The checks come from these profiles: $profiles.
+
+## How each question is checked
+
+This is a $size_text. Extra parts it has: $flags_text.
+
+| ID | Question | How it's checked |
+|---|---|---|
+$quality_rows
+
+## Notes from setup
+
+`scripts/setup` writes what it finds out about this repo between the two markers below, such as whether GitHub allows branch protection. The space stays empty until it has run.
+
+<!-- notes -->
+<!-- /notes -->
+
+## Latest results
+
+`scripts/check` writes its latest results between the two markers below. The space stays empty until it has run.
+
+<!-- results -->
+<!-- /results -->

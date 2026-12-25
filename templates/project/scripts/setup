@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+# Install what this project needs on this computer, then try to switch on branch protection.
+# Works on macOS bash 3.2 and Linux. Safe to run again: every step can be repeated.
+#
+#   scripts/setup        everything
+#   scripts/setup --ci   skip the steps that need a person (CI runs this)
+#
+# 1. Runs each command in .playbook/setup.txt (written from the chosen profiles),
+#    stopping at the first one that fails. With --ci, each command sees
+#    PLAYBOOK_SETUP_CI=1, so it can skip what only a person's computer needs.
+# 2. Asks GitHub to protect main, so a change merges only when the "check" CI job
+#    has passed. This is best-effort: if it cannot be done, setup says why and
+#    still succeeds. On a private repo it needs GitHub Pro. When GitHub answers
+#    yes, or answers that the plan does not allow it, setup notes that (EN-6)
+#    under "Notes from setup" in docs/QUALITY.md; commit the change.
+set -u
+
+cd "$(dirname "$0")/.." || exit 1
+
+usage() {
+  printf 'usage: scripts/setup [--ci]\n'
+}
+
+ci=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --ci) ci=1 ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      printf 'scripts/setup: unknown option %s\n' "$1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
+
+# Set only by --ci; a value left over in the person's own shell is cleared.
+if [ "$ci" -eq 1 ]; then
+  PLAYBOOK_SETUP_CI=1
+  export PLAYBOOK_SETUP_CI
+else
+  unset PLAYBOOK_SETUP_CI
+fi
+
+# The CI job that must pass before main changes. The CI file names its job "check".
+REQUIRED_CHECK="check"
+
+install_steps() {
+  if [ ! -f .playbook/setup.txt ]; then
+    printf 'No .playbook/setup.txt, so nothing to install.\n'
+    return 0
+  fi
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      '' | '#'*) continue ;;
+    esac
+    printf '== %s\n' "$line"
+    if ! bash -c "$line" </dev/null; then
+      printf 'Setup stopped: this step failed: %s\n' "$line" >&2
+      printf 'Fix what it printed above, then run scripts/setup again.\n' >&2
+      return 1
+    fi
+  done <.playbook/setup.txt
+  return 0
+}
+
+# github_repo URL: print owner/repo for a GitHub remote address, or nothing.
+github_repo() {
+  path=""
+  case "$1" in
+    https://github.com/* | https://*@github.com/*) path=${1#*github.com/} ;;
+    git@github.com:*) path=${1#git@github.com:} ;;
+    ssh://git@github.com/*) path=${1#ssh://git@github.com/} ;;
+  esac
+  path=${path%/}
+  path=${path%.git}
+  case "$path" in
+    */*/* | /* | */ | '') ;;
+    */*) printf '%s' "$path" ;;
+  esac
+}
+
+# without_credentials URL: print URL with any user[:password]@ removed, so a token kept in
+# the remote address is never printed.
+without_credentials() {
+  case "$1" in
+    *://*)
+      scheme=${1%%://*}
+      rest=${1#*://}
+      authority=${rest%%/*}
+      path=${rest#"$authority"}
+      printf '%s://%s%s' "$scheme" "${authority##*@}" "$path"
+      ;;
+    *@*:*) printf '%s' "${1#*@}" ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
+protection_body() {
+  printf '{"required_status_checks":{"strict":false,"contexts":["%s"]},' "$REQUIRED_CHECK"
+  printf '"enforce_admins":true,"required_pull_request_reviews":null,"restrictions":null}\n'
+}
+
+# note_en6 TEXT: note TEXT for EN-6 in docs/QUALITY.md, and say whether that worked.
+note_en6() {
+  if scripts/py scripts/playbook_check.py record --note EN-6 "$1"; then
+    printf 'Noted in docs/QUALITY.md (EN-6): %s\n' "$1"
+  else
+    printf 'Could not note this in docs/QUALITY.md (see above); setup carries on.\n'
+  fi
+}
+
+protect_main() {
+  if ! command -v gh >/dev/null 2>&1; then
+    printf 'Branch protection skipped: gh (the GitHub command-line tool) is not installed. Run scripts/doctor.\n'
+    return 0
+  fi
+  if ! url=$(git remote get-url origin 2>/dev/null); then
+    printf 'Branch protection skipped: this repo has no origin remote yet. Add one, then run scripts/setup again.\n'
+    return 0
+  fi
+  repo=$(github_repo "$url")
+  if [ -z "$repo" ]; then
+    printf 'Branch protection skipped: the origin remote (%s) is not a GitHub address.\n' "$(without_credentials "$url")"
+    return 0
+  fi
+  if ! gh auth status >/dev/null 2>&1; then
+    printf 'Branch protection skipped: gh is not signed in. Run gh auth login, then scripts/setup again.\n'
+    return 0
+  fi
+  if output=$(protection_body | gh api -X PUT "repos/$repo/branches/main/protection" --input - 2>&1); then
+    printf 'Branch protection is on for main: the "%s" CI job must pass before a change merges.\n' "$REQUIRED_CHECK"
+    note_en6 "branch protection is on for main, and the \"$REQUIRED_CHECK\" CI job must pass (scripts/setup)"
+    return 0
+  fi
+  case "$output" in
+    *"(HTTP 403)"*)
+      printf 'Branch protection needs GitHub Pro on private repos; skipped.\n'
+      note_en6 "branch protection is not available: GitHub refused it (HTTP 403); on a private repo it needs GitHub Pro (scripts/setup)"
+      ;;
+    *)
+      printf 'Branch protection was not switched on. GitHub said:\n%s\n' "$output"
+      printf 'Setup carries on, because branch protection is best-effort. Fix the problem above and run scripts/setup again to retry.\n'
+      ;;
+  esac
+  return 0
+}
+
+install_steps || exit 1
+
+if [ "$ci" -eq 1 ]; then
+  printf 'Branch protection skipped (--ci): it needs a person signed in to GitHub.\n'
+else
+  protect_main
+fi
+printf 'Setup finished\n'

@@ -1,0 +1,9 @@
+{
+  "name": "playbook",
+  "version": "1.1.0",
+  "description": "The engineering playbook's skills: start a project, audit a repo, and merge a pull request after the owner says merge.",
+  "author": {
+    "name": "SutraNayan"
+  },
+  "repository": "https://github.com/SutraNayan/ai-engineering-playbook"
+}

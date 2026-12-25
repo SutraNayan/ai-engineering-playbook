@@ -1,0 +1,152 @@
+# The fixed places: files every project has, in the same spot.
+# min_size "small" means small tools have it too; "full" means full projects only.
+
+[[place]]
+path = "README.md"
+holds = "What it is, how to run it, links to everything below"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = "AGENTS.md"
+holds = "Rules, map and commands for every AI tool"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = "CLAUDE.md"
+holds = "A pointer that loads AGENTS.md for Claude Code"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = ".gemini/settings.json"
+holds = "Gemini CLI project settings that name AGENTS.md as the context file"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = "docs/01-mental-model.md"
+holds = "Step 1: who has the problem, what goes wrong, what solved looks like, who touches it, the size"
+min_size = "full"
+applies_when = "always"
+
+[[place]]
+path = "docs/02-requirements.md"
+holds = "Step 2: what it must do, how well, fixed limits, out of scope, user journeys, outside rules"
+min_size = "full"
+applies_when = "always"
+
+[[place]]
+path = "docs/03-architecture.md"
+holds = "Step 3: parts and connections, code layers, contracts, the code tree and its where-things-live table, the threat model"
+min_size = "full"
+applies_when = "always"
+
+[[place]]
+path = "docs/04-ux-and-ui-design.md"
+holds = "Step 4: journeys, sketches, visual direction and the clickable prototype"
+min_size = "full"
+applies_when = "screens"
+
+[[place]]
+path = "docs/05-technology-map.md"
+holds = "Step 5: the technology map, with a decision table for each choice"
+min_size = "full"
+applies_when = "always"
+
+[[place]]
+path = "docs/06-roles-and-rules.md"
+holds = "Step 6: who decides and builds, AI instructions, engineering and testing rules"
+min_size = "full"
+applies_when = "always"
+
+[[place]]
+path = "docs/07-build-plan.md"
+holds = "Step 7: the build plan and its slices, starting with Slice 0 (Foundations)"
+min_size = "full"
+applies_when = "always"
+
+[[place]]
+path = "docs/adr/README.md"
+holds = "Decision records: the index and the rules for writing them"
+min_size = "full"
+applies_when = "always"
+
+[[place]]
+path = "docs/design/README.md"
+holds = "Screens and pictures for step 4"
+min_size = "full"
+applies_when = "screens"
+
+[[place]]
+path = "docs/design/design-system.md"
+holds = "The project's colours, fonts, spacing and component styles"
+min_size = "full"
+applies_when = "screens"
+
+[[place]]
+path = "docs/setup/README.md"
+holds = "The from-zero setup guide"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = "docs/QUALITY.md"
+holds = "The trust statement and the latest check results"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = "docs/glossary.md"
+holds = "Each project word with its one meaning"
+min_size = "full"
+applies_when = "always"
+
+[[place]]
+path = "docs/backlog.md"
+holds = "Ideas waiting for a slice"
+min_size = "full"
+applies_when = "always"
+
+[[place]]
+path = "docs/security/threat-model.md"
+holds = "What's sensitive and what protects it"
+min_size = "full"
+applies_when = "always"
+
+[[place]]
+path = "docs/operations.md"
+holds = "Deploy, rollback, logs, alerts, backups"
+min_size = "full"
+applies_when = "runs-live"
+
+[[place]]
+path = "docs/learn/README.md"
+holds = "Plain-words explainers and the top-to-bottom system explainer"
+min_size = "full"
+applies_when = "always"
+
+[[place]]
+path = "docs/reviews/README.md"
+holds = "One review record per slice"
+min_size = "full"
+applies_when = "always"
+
+[[place]]
+path = "scripts/py"
+holds = "Finds a Python 3.11 or newer (local, else through uv) for the project scripts"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = "scripts/check"
+holds = "The one command that runs every check and writes the report"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = ".playbook-version"
+holds = "Which playbook release the project follows"
+min_size = "small"
+applies_when = "always"

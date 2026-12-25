@@ -1,0 +1,5 @@
+# Gemini CLI custom command /playbook:start. Format: docs/learn/ai-tool-adapters.md.
+description = "Start a new project the engineering playbook's way (the start-a-project skill)."
+prompt = """
+Activate the `start-a-project` skill and follow it from the top, one step at a time with the owner.
+"""

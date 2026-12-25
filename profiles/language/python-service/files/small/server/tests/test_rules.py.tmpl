@@ -1,0 +1,8 @@
+"""The first test: the package and its rules module import."""
+
+import importlib
+
+
+def test_rules_module_imports() -> None:
+    module = importlib.import_module("$package.rules")
+    assert module.__name__ == "$package.rules"

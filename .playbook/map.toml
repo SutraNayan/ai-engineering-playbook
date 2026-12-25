@@ -1,0 +1,85 @@
+code_roots = ["tools/playbook_tools"]
+ignore = [".git", ".venv", "node_modules", ".check-report", ".superpowers", ".pytest_cache", ".ruff_cache"]
+
+[lanes]
+# The careful list for this repo. The owner approved the change-lanes design on 2026-12-14.
+# Pattern rules: ending in / means everything under that folder; no / means a file name in
+# any folder; anything else matches the whole path, and * also crosses folders.
+confirmed_by_owner = "2026-12-14"
+core = ["tools/playbook_tools/"]
+guard_rails = ["playbook/", "profiles/", "templates/", "skills/", "commands/"]
+
+[lanes.careful]
+money = []
+private-data = []
+deleting-data = []
+logins = []
+messages = []
+ai-instructions = []
+fair-housing = []
+paid-services = []
+hosting = []
+
+[[folder]]
+path = "tools"
+holds = "The Python code for the playbook command"
+
+[[folder]]
+path = "tests"
+holds = "Tests for the Python code"
+
+[[folder]]
+path = "scripts"
+holds = "Scripts you run by hand or in CI, such as the check script"
+
+[[folder]]
+path = "docs"
+holds = "The design, the build plan and notes on what we learned"
+
+[[folder]]
+path = ".playbook"
+holds = "Settings the playbook's own checks read"
+
+[[folder]]
+path = ".github"
+holds = "Continuous integration and dependency update settings"
+
+[[folder]]
+path = ".gemini"
+holds = "Settings that point Gemini CLI at AGENTS.md"
+
+[[folder]]
+path = "skills"
+holds = "The playbook's skills: start-a-project, audit-a-project, merge and review"
+
+[[folder]]
+path = "commands"
+holds = "Gemini CLI custom commands that run the playbook's skills"
+
+[[folder]]
+path = ".claude-plugin"
+holds = "The Claude Code plugin and the catalogue that lists it"
+
+[[folder]]
+path = "playbook"
+holds = "The twelve principles and the fixed places"
+
+[[folder]]
+path = "profiles"
+holds = "The stack profiles: base, languages and product kinds"
+
+[[folder]]
+path = "templates"
+holds = "The files a new project starts with"
+
+[[folder]]
+path = ".agents"
+holds = "Copies of the playbook's skills and workflows for Codex, Antigravity and Gemini CLI, and the Antigravity rule"
+
+[[folder]]
+path = ".claude"
+holds = "Claude Code project settings"
+
+[[folder]]
+path = ".codex"
+holds = "Codex project settings"

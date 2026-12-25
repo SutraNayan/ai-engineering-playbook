@@ -1,0 +1,18 @@
+/*
+ * The design tokens: every colour, font and space the screens use.
+ * stylelint (CQ-1) rejects a colour, font or space written anywhere else,
+ * so add a token here first, then use it with var().
+ */
+:root {
+  --color-text: #1a1a1a;
+  --color-background: #fff;
+  --color-accent: #0b5cad;
+  --color-focus: #0b5cad;
+  --font-body: system-ui, sans-serif;
+  --font-size-body: 1rem;
+  --font-size-heading: 2rem;
+  --line-height-body: 1.5;
+  --space-small: 0.5rem;
+  --space-medium: 1rem;
+  --space-large: 2rem;
+}

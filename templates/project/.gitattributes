@@ -1,0 +1,2 @@
+# Store text files with Unix line endings, so scripts run the same on macOS and Linux.
+* text=auto eol=lf

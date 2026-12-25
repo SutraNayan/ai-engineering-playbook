@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# Run every check this repo has. Works on macOS bash 3.2 and Linux.
+#
+#   scripts/check            every check
+#   scripts/check --base REF for a pull request: also say which lane the change takes and
+#                            check the message of every commit since REF (such as origin/main)
+set -eu
+
+cd "$(dirname "$0")/.."
+
+usage() {
+  printf 'usage: scripts/check [--base REF]\n'
+}
+
+base=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --base)
+      if [ $# -lt 2 ] || [ -z "$2" ]; then
+        printf 'scripts/check: --base needs a branch or commit, such as origin/main\n' >&2
+        usage >&2
+        exit 2
+      fi
+      base="$2"
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      printf 'scripts/check: unknown option %s\n' "$1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
+
+step() {
+  printf '\n== %s ==\n' "$1"
+}
+
+# With --base, say which lane the change takes. If the checker cannot tell (the base is
+# missing, the history is shallow), say so and carry on: that is information, not a failure.
+if [ -n "$base" ]; then
+  if lane_out=$(scripts/py scripts/playbook_check.py lane --base "$base" 2>&1); then
+    printf 'Lane: %s\n' "$lane_out"
+  else
+    lane_out=${lane_out#lane: cannot tell the lane: }
+    printf 'Lane: cannot tell: %s\n' "$lane_out"
+  fi
+fi
+
+step "ruff check"
+uv run ruff check .
+
+step "ruff format"
+uv run ruff format --check .
+
+step "pyright"
+uv run pyright
+
+# The tests are code that runs with full power, so the run's own exit code proves nothing: a
+# test can end the run early (os._exit, pytest.exit) or turn a failure into exit 0 (atexit).
+# So, as the python-service profile's RE-2 does (rulings R40 and R41): pytest first counts
+# the tests (--collect-only -q, with --color=no so FORCE_COLOR cannot hide the count), then
+# writes its results into a new empty folder (--junitxml, written only when the run
+# finishes), the checker compares the two, and coverage.py judges the coverage pass mark in
+# a process of its own (coverage report --fail-under, which exits 2 below it; pytest 9.2.0,
+# pytest-cov 7.1.0 and coverage 7.18.0, checked 2026-12-14).
+step "pytest with coverage"
+tests_out=$(mktemp -d "${TMPDIR:-/tmp}/playbook-tests.XXXXXX")
+trap 'rm -rf "$tests_out"' EXIT
+uv run pytest --collect-only -q --color=no --no-cov >"$tests_out/collected.txt"
+uv run pytest --junitxml="$tests_out/results.xml"
+scripts/py scripts/playbook_check.py test-results pytest "$tests_out/results.xml" \
+  --collected "$tests_out/collected.txt"
+printf 'test coverage, pass mark 80%%: '
+uv run coverage report --fail-under=80 --format=total
+
+step "doccheck"
+uv run playbook doccheck
+
+step "generated blocks"
+uv run playbook generate --check
+
+step "kit checks: folder map, AI tool files, pinned CI actions"
+scripts/py scripts/playbook_check.py structure
+scripts/py scripts/playbook_check.py adapters
+scripts/py scripts/playbook_check.py workflows
+
+# Dependabot's commits cannot carry the Built-with trailer, so one is let off it (its first
+# line is still checked) when GitHub itself vouches for it: in CI, with GH_TOKEN set, GitHub
+# says the commit's author is Dependabot's address, its committer is GitHub, and its
+# signature is verified. Anyone can type that address into a commit, so the address alone
+# lets nothing off, and without GitHub's answer (as on a person's computer) nothing is.
+DEPENDABOT='49699333+dependabot[bot]@users.noreply.github.com'
+
+# dependabot_verified SHA: succeed only if GitHub confirms SHA is Dependabot's own commit.
+dependabot_verified() {
+  if [ -z "${GH_TOKEN:-}" ] || [ -z "${GITHUB_REPOSITORY:-}" ] || ! command -v gh >/dev/null 2>&1; then
+    return 1
+  fi
+  verdict=$(gh api "repos/$GITHUB_REPOSITORY/commits/$1" --jq "if .commit.author.email == \"$DEPENDABOT\" and .commit.committer.email == \"noreply@github.com\" and .commit.verification.verified == true then \"yes\" else \"no\" end" 2>/dev/null) || return 1
+  [ "$verdict" = "yes" ]
+}
+
+# With --base, every commit since the base: the message of each non-merge commit in
+# BASE..HEAD. A commit GitHub vouches for as Dependabot's is let off the trailer.
+if [ -n "$base" ]; then
+  step "commit messages since $base"
+  exempt=""
+  for sha in $(git rev-list --reverse --no-merges "$base..HEAD" 2>/dev/null || true); do
+    if [ "$(git log -1 --format=%ae "$sha")" = "$DEPENDABOT" ] && dependabot_verified "$sha"; then
+      exempt="$exempt --exempt $sha"
+    fi
+  done
+  # shellcheck disable=SC2086
+  scripts/py scripts/playbook_check.py commit-msgs --base "$base" $exempt
+  printf 'every commit message is in shape\n'
+fi
+
+step "self-audit"
+uv run playbook audit . --strict >/dev/null
+printf 'no gaps\n'
+
+step "gitleaks"
+gitleaks git --config .gitleaks.toml --redact --no-banner .
+
+printf '\nAll checks passed\n'

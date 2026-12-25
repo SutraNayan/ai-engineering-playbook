@@ -1,0 +1,50 @@
+# The Python service's settings for a small project, written by `playbook init`
+# from the python-service profile. uv reads [project] and [dependency-groups]; each
+# [tool.*] table sets one checker. The quality floors (ruff rules, pyright strict,
+# coverage 80%) come from the playbook. Change a floor only with a decision record.
+#
+# `scripts/setup` runs `uv sync`, which writes uv.lock with the exact version of
+# every package. Commit uv.lock after the first setup; from then on setup installs
+# exactly what it lists.
+
+[project]
+name = "$package"
+version = "0.1.0"
+description = "The Python service"
+requires-python = "==3.13.*"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.414",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
+]
+
+# Style and formatting (CQ-1).
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+# Types (CQ-3).
+[tool.pyright]
+include = ["$package", "tests"]
+typeCheckingMode = "strict"
+pythonVersion = "3.13"
+venvPath = "."
+venv = ".venv"
+
+# Tests and coverage (RE-2). The coverage floor is in scripts/check's command.
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.coverage.run]
+source = ["$package"]

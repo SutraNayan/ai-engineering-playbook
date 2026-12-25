@@ -1,0 +1,14 @@
+{
+  "name": "engineering-playbook",
+  "owner": {
+    "name": "SutraNayan"
+  },
+  "description": "The engineering playbook's Claude Code plugin.",
+  "plugins": [
+    {
+      "name": "playbook",
+      "source": "./",
+      "description": "Start a project, audit a repo, and merge a pull request the playbook's way."
+    }
+  ]
+}

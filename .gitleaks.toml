@@ -1,0 +1,4 @@
+title = "engineering-playbook gitleaks config"
+
+[extend]
+useDefault = true

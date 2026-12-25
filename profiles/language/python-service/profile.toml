@@ -1,0 +1,228 @@
+# The Python service profile: which tool answers each quality question for a
+# service written in Python 3.13, run with uv. `playbook init` copies in the
+# service's settings (server/pyproject.toml), a package and its first test,
+# with __package__ turned into the package name made from the project's name.
+# Small projects get files/small: one package with one rules module, rules.py,
+# with no framework imports (small tools keep their rules in their own
+# module). Full projects
+# get files/full: the four layers core, actions, adapters and api, with
+# import-linter and mutmut set up for them.
+#
+# Publisher records: ruff, pyright, pytest, pytest-cov, pip-audit and semgrep
+# were chosen for an earlier project, Maya. import-linter and mutmut are new. Every fact below was
+# checked on 2026-12-08 against the PyPI page, the source repo's history and
+# pypistats.org (downloads in the last month). A figure that could not be
+# checked says "not confirmed".
+#
+# Every check runs in server/ (workdir), through `uv run`, so it uses the
+# versions in server/uv.lock.
+#
+# Where each setting and flag was confirmed (all on 2026-12-08):
+# - ruff: select, extend-exclude, per-file-ignores, mccabe.max-complexity at
+#   https://docs.astral.sh/ruff/settings/; --select, --ignore and --config from
+#   `ruff check --help` (0.17.6).
+# - pyright: include, typeCheckingMode, pythonVersion, venvPath, venv at
+#   https://microsoft.github.io/pyright/#/configuration
+# - pytest: testpaths and pythonpath at
+#   https://docs.pytest.org/en/stable/reference/reference.html; pytest-cov's
+#   --cov, --cov-report and --cov-fail-under at
+#   https://pytest-cov.readthedocs.io/en/latest/config.html; coverage.py's
+#   [run] source at https://coverage.readthedocs.io/en/latest/config.html
+# - import-linter: [tool.importlinter], root_package and the "forbidden"
+#   contract (source_modules, forbidden_modules) in its docs at tag v2.17
+#   (docs/get_started/configure.md, docs/contract_types/forbidden.md;
+#   https://import-linter.readthedocs.io/en/stable/); `lint-imports` from
+#   docs/get_started/run.md.
+# - mutmut: [tool.mutmut] source_paths, only_mutate and
+#   pytest_add_cli_args_test_selection in its README at tag 3.10.0
+#   (https://mutmut.readthedocs.io/en/latest/); `mutmut export-cicd-stats` from
+#   `mutmut --help`; it writes mutants/mutmut-cicd-stats.json with killed and
+#   total counts (seen in a run).
+# - semgrep: scan --config, --error, --metrics, --quiet from
+#   `semgrep scan --help` (1.188.0).
+# - pip-audit: --progress-spinner from `pip-audit --help` (2.10.1).
+# - uv: --directory and sync --locked from `uv --help` and `uv sync --help`;
+#   [dependency-groups] at https://docs.astral.sh/uv/concepts/projects/dependencies/
+#
+# RE-3: mutmut 3.10.0 run on the empty skeleton stops with "Stopping early,
+# because we could not find any test case for any mutant" and exit code 1, so
+# the command first looks for a function in the core and passes, saying why,
+# when there is none. mutmut itself has no pass mark (`mutmut run` exits 0 with
+# survivors), so the command reads its counts and fails below ${RE-3}.
+#
+# RE-2 and a test that ends or bends the test run (rulings R39 and R40, checked on
+# 2026-12-14 with pytest 9.2.0, pytest-cov 7.1.0 and coverage 7.18.0, the versions uv.lock
+# resolves today; tried here on a generated project). The tests run in the same process as
+# pytest, so pytest's exit code proves nothing: a test file holding `os._exit(0)` stops the
+# whole run with exit 0, `atexit.register(lambda: os._exit(0))` turns pytest's exit 1 (a
+# failed test or the coverage pass mark) into 0 after the results are written, and
+# `pytest.exit("…", returncode=0)` in one test ends the run with exit 0 before the rest
+# run. So the command never trusts it alone. It:
+# 1. counts the tests first with `pytest --collect-only -q`, whose last line is "N tests
+#    collected", "N/M tests collected (K deselected)" or "no tests collected"
+#    (_pytest/terminal.py, _build_collect_only_summary_stats_line, printed when the
+#    verbosity is -1 or more by summary_stats). `--color=no` keeps colour codes out of it
+#    even when FORCE_COLOR=1 or PY_COLORS=1 is set (create_terminal_writer in
+#    _pytest/config/__init__.py sets hasmarkup to False after should_do_markup in
+#    _pytest/_io/terminalwriter.py read those; the option is in _pytest/terminal.py), and
+#    the checker takes any colour codes out as well (ruling R41);
+# 2. runs the tests with `--junitxml` into a new empty temporary folder. pytest writes that
+#    file only at the end of the run (_pytest/junitxml.py, LogXML.pytest_sessionfinish),
+#    and its `tests` count leaves out a test that pytest.exit stopped (only a "call"
+#    report counts as passed, in pytest_runtest_logreport). `--cov --cov-report=` measures
+#    coverage and prints no report ("Use --cov-report= to not generate any output",
+#    pytest_cov/plugin.py); pytest-cov erases the old data first (engine.py, Central.start);
+# 3. runs `scripts/playbook_check.py test-results` with both files. It fails unless the
+#    results file is there, records at least one test and no failed one, and records at
+#    least as many tests as were counted before the run;
+# 4. judges the coverage pass mark with `coverage report --show-missing --fail-under`, a
+#    process of its own that runs no test code. It exits 2 below the mark and prints
+#    "Coverage failure: total of … is less than fail-under=…" (coverage/cmdline.py,
+#    FAIL_UNDER), and exits 1 with "No data to report." when the run saved no data.
+# The folder is removed afterwards. A test written to fake these files on purpose still
+# gets through; that is why scripts/playbook_check.py makes a change careful when a line
+# added to a test file uses os._exit, sys.exit, pytest.exit, atexit, pytest_plugins,
+# pluginmanager, hookimpl, add_marker, session.items or signal. (rulings R40 and R41).
+# mutmut (RE-3) is left as it is: it runs the tests inside its own process, so the same
+# file stops `mutmut run` with exit 0, but its mutants are then left untested and the
+# score falls below the pass mark, so RE-3 fails (mutmut 3.10.0, tried here with a fresh
+# mutants/ folder, as CI has).
+name = "python-service"
+kind = "language"
+summary = "README.md"
+requires = []
+
+code_roots = ["server/__package__"]
+
+# Installs Python 3.13 (if missing) and every package the service needs into
+# server/.venv. The first run writes server/uv.lock; once it is committed, setup
+# installs exactly what it lists and fails if pyproject.toml and uv.lock disagree.
+setup = [
+  "if [ -f server/uv.lock ]; then uv --directory server sync --locked; else uv --directory server sync; fi",
+]
+
+# astral-sh/setup-uv installs uv on the CI machine. v10.4.2 is its latest release
+# (git ls-remote https://github.com/astral-sh/setup-uv, tag v10.4.2 =
+# 36300bab3f61b84e19f32b6bd26b7897f3c7e951, a commit of 2026-12-02; checked 2026-12-08).
+ci_setup = ["astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2"]
+
+# The fast checks that also run before each commit.
+precommit = ["CQ-1", "CQ-3"]
+
+# The config files its checks read: ruff, pyright, pytest, coverage, import-linter and
+# mutmut all take their settings from server/pyproject.toml (CQ-1 to CQ-6, RE-2, RE-3).
+# A change that edits one loosens or tightens a check, so it is a careful change.
+guard_rails = ["server/pyproject.toml"]
+
+[[files]]
+path = "files/small"
+max_size = "small"
+
+[[files]]
+path = "files/full"
+min_size = "full"
+
+[[folder]]
+path = "server"
+holds = "The Python service: its settings (pyproject.toml, uv.lock), its code and its tests"
+
+[[folder]]
+path = "server/__package__"
+holds = "The service's code: its rules in rules.py, with no framework imports"
+max_size = "small"
+
+[[folder]]
+path = "server/__package__"
+holds = "The service's code, in four layers: core, actions, adapters and api"
+min_size = "full"
+
+[[folder]]
+path = "server/__package__/core"
+holds = "The business rules, in plain Python; imports nothing from actions, adapters or api"
+min_size = "full"
+
+[[folder]]
+path = "server/__package__/actions"
+holds = "What the service does; each action uses the core rules and the adapters"
+min_size = "full"
+
+[[folder]]
+path = "server/__package__/adapters"
+holds = "Outside services, databases and data sources, each behind an interface"
+min_size = "full"
+
+[[folder]]
+path = "server/__package__/api"
+holds = "The contract: how other programs call the service"
+min_size = "full"
+
+[[folder]]
+path = "server/tests"
+holds = "The service's tests, named after the requirements they prove"
+
+[tools.uv]
+publisher = "Astral Software Inc., MIT or Apache-2.0 licence; github.com/astral-sh/uv; on PyPI since 2024-02-15, latest release 0.13.13 (2026-12-04), about 205 million downloads last month (pypistats.org); used in Maya; checked 2026-12-08"
+
+[tools.setup-uv]
+publisher = "Astral (astral-sh organisation; most commits by Kevin Stillhammer), MIT licence; github.com/astral-sh/setup-uv; first commit 2024-08-23, latest release v10.4.2 (commit of 2026-12-02); usage figures not confirmed (GitHub's API was not reachable from here); Maya used an earlier version (v6); checked 2026-12-08"
+
+[answers.CQ-1]
+tool = "ruff format and ruff check"
+command = "uv run ruff format --check . && uv run ruff check --ignore N,C90 ."
+workdir = "server"
+publisher = "Astral Software Inc., MIT licence; github.com/astral-sh/ruff; on PyPI since 2022-08-27, latest release 0.17.6 (2026-11-19), about 451 million downloads last month (pypistats.org); used in Maya; checked 2026-12-08"
+
+[answers.CQ-2]
+tool = "ruff check, naming rules (N)"
+command = "uv run ruff check --select N ."
+workdir = "server"
+publisher = "Astral Software Inc., MIT licence; github.com/astral-sh/ruff; on PyPI since 2022-08-27, latest release 0.17.6 (2026-11-19), about 451 million downloads last month (pypistats.org); used in Maya; checked 2026-12-08"
+
+[answers.CQ-3]
+tool = "pyright, strict mode"
+command = "uv run pyright"
+workdir = "server"
+publisher = "Microsoft writes the checker (github.com/microsoft/pyright, on npm since 2019-03-24, latest 1.1.414 of 2026-09-09, about 5.7 million npm downloads last month); the PyPI package that installs it is by Robert Craigie (github.com/RobertCraigie/pyright-python, MIT licence, on PyPI since 2021-06-20, latest 1.1.414 of 2026-09-10, about 59 million downloads last month, pypistats.org); used in Maya; checked 2026-12-08"
+
+[answers.CQ-4]
+tool = "ruff check, complexity rule (C90)"
+command = "uv run ruff check --select C90 --config 'lint.mccabe.max-complexity = ${CQ-4}' ."
+workdir = "server"
+publisher = "Astral Software Inc., MIT licence; github.com/astral-sh/ruff; on PyPI since 2022-08-27, latest release 0.17.6 (2026-11-19), about 451 million downloads last month (pypistats.org); used in Maya; checked 2026-12-08"
+threshold = { value = 10, direction = "max", unit = "complexity per function" }
+
+[answers.CQ-6]
+tool = "import-linter"
+command = "uv run lint-imports"
+workdir = "server"
+publisher = "David Seddon (author and main maintainer, 506 of the commits; 52 contributors), BSD 2-Clause licence; github.com/import-linter/import-linter; first commit and first PyPI release 2019-01-27, latest release 2.17 (2026-11-18), last commit 2026-12-01, about 41 million downloads last month (pypistats.org); new, not used in Maya; checked 2026-12-08"
+
+[answers.RE-2]
+tool = "pytest with pytest-cov"
+command = "out=$(mktemp -d \"${TMPDIR:-/tmp}/re-2.XXXXXX\") || exit 1; uv run pytest --collect-only -q --color=no >\"$out/collected.txt\"; uv run pytest --junitxml=\"$out/results.xml\" --cov --cov-report= && ../scripts/py ../scripts/playbook_check.py test-results RE-2 \"$out/results.xml\" --collected \"$out/collected.txt\" && uv run coverage report --show-missing --fail-under=${RE-2}; status=$?; rm -rf \"$out\"; exit $status"
+workdir = "server"
+publisher = "pytest-dev organisation, MIT licence: pytest (github.com/pytest-dev/pytest, on PyPI since 2010-11-25, latest 9.2.0 of 2026-10-27, about 1 billion downloads last month) and pytest-cov (github.com/pytest-dev/pytest-cov, on PyPI since 2010-04-25, latest 7.1.0 of 2026-03-21, about 264 million downloads last month), which runs coverage.py by Ned Batchelder (github.com/coveragepy/coveragepy); figures from PyPI and pypistats.org; used in Maya; checked 2026-12-08"
+threshold = { value = 80, direction = "min", unit = "% lines" }
+
+[answers.RE-3]
+tool = "mutmut, on the core"
+command = "if grep -rqs --include='*.py' -E '^[[:space:]]*(async[[:space:]]+)?def ' __package__/core; then uv run mutmut run && uv run mutmut export-cicd-stats && uv run python -c 'import json; s = json.load(open(\"mutants/mutmut-cicd-stats.json\")); score = 100 * s[\"killed\"] / max(s[\"total\"], 1); print(f\"mutation score: {score:.0f}% of {s[\"total\"]} mutants killed; pass mark ${RE-3}%\"); raise SystemExit(score < ${RE-3})'; else echo 'RE-3 passes without a run: __package__/core has no functions yet, so mutmut has nothing to mutate (mutmut 3.10.0 stops with an error when it finds no mutants)'; fi"
+workdir = "server"
+schedule = "nightly"
+publisher = "Anders Hovmöller (author and main maintainer, 418 of the commits; 84 contributors), BSD 3-Clause licence; github.com/boxed/mutmut; first commit 2016-11-10, on PyPI since 2016-12-01, latest release 3.10.0 (2026-12-02), last commit 2026-12-06, about 9.8 million downloads last month (pypistats.org); new, not used in Maya; checked 2026-12-08"
+threshold = { value = 60, direction = "min", unit = "% mutants killed" }
+
+[answers.SE-2]
+tool = "semgrep, Python rules (p/python)"
+command = "uvx semgrep@1.188.0 scan --config p/python --error --metrics=off --quiet __package__"
+workdir = "server"
+publisher = "Semgrep Inc., LGPL-2.1 licence; github.com/semgrep/semgrep; on PyPI since 2020-05-06, latest release 1.188.0 (2026-12-02), about 24 million downloads last month (pypistats.org); the p/python rules come from Semgrep's registry at semgrep.dev; used in Maya; checked 2026-12-08"
+
+[answers.SE-3]
+tool = "pip-audit"
+command = "uv run pip-audit --progress-spinner off"
+workdir = "server"
+publisher = "Made by Trail of Bits with support from Google, maintained by the Python Packaging Authority (PyPA), Apache-2.0 licence; github.com/pypa/pip-audit; on PyPI since 2021-09-16, latest release 2.10.1 (2026-06-10), about 43 million downloads last month (pypistats.org); used in Maya; checked 2026-12-08"
+
+[answers.PE-1]
+gap = "budgets are set per product type"

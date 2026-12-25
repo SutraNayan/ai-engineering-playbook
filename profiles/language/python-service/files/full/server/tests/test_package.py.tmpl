@@ -1,0 +1,11 @@
+"""The first test: the package and its four layers import."""
+
+import importlib
+
+import pytest
+
+
+@pytest.mark.parametrize("layer", ["core", "actions", "adapters", "api"])
+def test_each_layer_imports(layer: str) -> None:
+    module = importlib.import_module(f"$package.{layer}")
+    assert module.__name__ == f"$package.{layer}"

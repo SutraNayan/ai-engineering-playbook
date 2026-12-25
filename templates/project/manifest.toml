@@ -1,0 +1,173 @@
+# Template files that are not fixed places, and when a project gets each one.
+# The fixed places are in playbook/fixed-places.toml. Every file in this folder
+# (except this one) is listed in exactly one of the two. Paths are the paths in
+# the new project, so a template ending ".tmpl" is listed without that ending.
+# min_size "small" means small tools get it too; "full" means full projects only.
+
+[[place]]
+path = ".agents/rules/agents-md.md"
+holds = "The Antigravity rule that tells it to follow AGENTS.md"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = ".codex/config.toml"
+holds = "Codex project settings"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = ".claude/settings.json"
+holds = "Claude Code project settings: the skills it may use without asking"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = ".playbook/map.toml"
+holds = "The map of top-level folders the structure check reads"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = ".gitignore"
+holds = "Files git should never store"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = ".gitattributes"
+holds = "Unix line endings for text files"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = "docs/adr/template.md"
+holds = "The template for a decision record, with its decision table"
+min_size = "full"
+applies_when = "always"
+
+[[place]]
+path = "docs/design/anti-slop-checklist.md"
+holds = "What the reviewer checks screenshots against"
+min_size = "full"
+applies_when = "screens"
+
+[[place]]
+path = "docs/review-notes.md"
+holds = "What the owner has already decided, which every reviewer reads first"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = "docs/reviews/checklist.md"
+holds = "The shared checklist every reviewer uses"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = "docs/reviews/slice-review-template.md"
+holds = "The template for a slice's review record"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = "docs/superpowers/plans/README.md"
+holds = "Where build plans go and how they are named"
+min_size = "full"
+applies_when = "always"
+
+[[place]]
+path = "scripts/playbook_check.py"
+holds = "The checker for the folder map, AI tool files, pinned CI actions and commit messages"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = ".playbook/checks.tsv"
+holds = "The checks scripts/check runs, from the chosen profiles"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = ".playbook/setup.txt"
+holds = "The commands scripts/setup runs, from the chosen profiles"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = "scripts/setup"
+holds = "Installs what the project needs and tries to switch on branch protection"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = "scripts/doctor"
+holds = "Shows which AI tools and other tools are installed and signed in"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = "scripts/merge"
+holds = "Merges a pull request only when every check on it has passed"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = ".github/workflows/ci.yml"
+holds = "CI: runs scripts/setup and scripts/check, the slow checks nightly, and opens an issue when main breaks"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = ".github/workflows/review.yml"
+holds = "The Claude reviewer: reviews normal and careful pull requests and comments on them"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = ".github/dependabot.yml"
+holds = "Dependabot settings: weekly update proposals for CI actions and pre-commit hooks"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = ".pre-commit-config.yaml"
+holds = "The checks that run before each commit and on each commit message"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = ".agents/skills/start-a-project/SKILL.md"
+holds = "The playbook's start-a-project skill, for Codex, Antigravity and Gemini CLI"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = ".agents/skills/audit-a-project/SKILL.md"
+holds = "The playbook's audit-a-project skill, for Codex, Antigravity and Gemini CLI"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = ".agents/skills/merge/SKILL.md"
+holds = "The playbook's merge skill, for Codex, Antigravity and Gemini CLI"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = ".agents/skills/review/SKILL.md"
+holds = "The playbook's review skill, for Codex, Antigravity and Gemini CLI"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = ".agents/workflows/check.md"
+holds = "The Antigravity workflow that runs scripts/check"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = ".agents/workflows/merge.md"
+holds = "The Antigravity workflow that points to the merge skill"
+min_size = "small"
+applies_when = "always"

@@ -1,0 +1,35 @@
+# Checks that run on your computer before each commit, written by `playbook init`
+# from playbook $version. scripts/setup installs these hooks, all three hook types
+# listed below, once per copy of the repo.
+#
+# - gitleaks looks for secrets in the files you are committing.
+# - Each profile hook runs one check from .playbook/checks.tsv.
+# - playbook-commit-msg checks the commit message: type(scope): summary, and a
+#   Built-with trailer.
+# - playbook-pre-push refuses a push to main (EN-3): changes reach main only
+#   through a pull request and scripts/merge. pre-commit names the branch being
+#   pushed to in PRE_COMMIT_REMOTE_BRANCH (https://pre-commit.com/, "pre-push",
+#   checked 2026-12-08).
+default_install_hook_types: [pre-commit, commit-msg, pre-push]
+default_stages: [pre-commit]
+repos:
+  # gitleaks v8.30.1, pinned to its commit: https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e  # frozen: v8.30.1
+    hooks:
+      - id: gitleaks
+  - repo: local
+    hooks:
+$precommit_hooks
+      - id: playbook-commit-msg
+        name: commit message (CQ-7)
+        entry: scripts/py scripts/playbook_check.py commit-msg
+        language: system
+        stages: [commit-msg]
+      - id: playbook-pre-push
+        name: no push to main (EN-3)
+        entry: scripts/py scripts/playbook_check.py pre-push
+        language: system
+        stages: [pre-push]
+        pass_filenames: false
+        always_run: true

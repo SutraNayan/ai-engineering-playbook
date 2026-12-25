@@ -1,0 +1,105 @@
+# Setup guide for $name
+
+This guide takes a person from an empty computer to a working copy of $name. It works without any AI tool. Each step says who does it, why, the exact command, how to check it worked, and what to do if it fails.
+
+Whenever an AI tool installs or sets up anything, it updates this guide in the same change.
+
+## Next steps
+
+Right after the project folder is made:
+
+1. Open a terminal in the project folder. If it is not a git repo yet, run `git init -b main`.
+2. Run `scripts/doctor`. It lists the tools this computer has (Claude Code, Codex, Gemini CLI, `gh`, `uv`, Node.js and `gitleaks`), their versions, and whether each AI tool and `gh` is signed in. Install anything the project needs that it shows as missing; `gitleaks` is always needed.
+3. Run `scripts/setup`. It runs the setup commands the profiles add, then tries to switch on branch protection for `main` on GitHub. If there is no GitHub remote yet, `gh` is missing or not signed in, or the repo is private on the free plan, it says so and still finishes. When GitHub answers, it notes the outcome under "Notes from setup" in `docs/QUALITY.md`.
+4. Run `scripts/check`. It prints PASS, FAIL or SKIP for each check, writes `.check-report/latest.md`, and should end with "All checks passed". Until the first commit, the commit message check shows SKIP.
+5. Check that step 3 switched on the checks in `.pre-commit-config.yaml`, which run before each commit, on each commit message and before each push: `scripts/setup` printed `pre-commit installed at .git/hooks/pre-commit` (step 5 below says more).
+6. Commit what the first setup made or changed: the lock files the profiles write (such as `server/uv.lock` or `web/package-lock.json`) and any note in `docs/QUALITY.md`. Until the lock files are committed, CI picks fresh package versions on every run.
+7. Make the repo on GitHub, add it as `origin`, and push `main` once with `git push --no-verify -u origin main`. This first push makes `main` on GitHub. It is the only push to `main`: the pre-push hook refuses every other one, and `--no-verify` is how a person skips it this once. Then run `scripts/setup` again, so it can switch on branch protection. After this, every change goes through a branch and a pull request.
+8. Open the folder in your AI tool, ask it to follow `AGENTS.md`, and $first_step.
+
+## What CI proves and what stays manual
+
+- **Proven automatically in CI:** on a fresh Linux machine, the CI job named `check` runs `scripts/setup --ci` and then `scripts/check`, on every pull request and every push to `main`. So every setup command in `.playbook/setup.txt` and every check are proven on each change; if this guide's commands are wrong, the build fails. Every night, and when a release tag such as `v1.2.0` is pushed, it runs `scripts/check --all`, which adds the slow checks.
+- **Manual, not proven in CI:** installing and signing in to the AI tools and `gh` (`scripts/doctor` shows what is missing), switching on the checks before each commit and push (`scripts/setup` does it on your computer; `scripts/setup --ci` skips it), switching on branch protection (it needs a person signed in to GitHub, and GitHub Pro on a private repo), saying "merge", and anything in "Manual steps" below, such as making accounts or entering keys. CI uses dummy values for those.
+
+## How a change reaches `main`
+
+Nothing goes straight onto `main`. This works on GitHub's free plan:
+
+1. **Before each commit**, on your computer, the pre-commit hooks look for secrets in what you are committing, run the quick checks the profiles mark for it, and check the commit message. **Before each push**, a hook refuses a push to `main`. They are switched on by step 5 below. A hook catches mistakes; a person can still skip it on purpose with `--no-verify`, and AI agents never do.
+2. **On each pull request**, CI runs the `check` job. Its result shows on the pull request.
+3. **To merge**, the owner says "merge". Then the owner or the AI tool runs `scripts/merge <number>`, with the pull request's number. It merges only when GitHub says the pull request can merge and every check on its latest commit has finished and passed. Otherwise it prints one line saying why and merges nothing. It always makes a merge commit, which keeps each commit's own message, so every commit CI checked on the pull request reaches `main` unchanged. It never squashes or rebases. GitHub allows merge commits unless someone turns them off in the repo's settings (General, "Pull Requests"); leave "Allow merge commits" on.
+4. **After the merge**, CI runs again on `main`. If it fails there, or in the nightly run, a second CI job called `alarm` opens a GitHub issue titled "main is broken:" and the commit, with a link to the failed run. Fix it on a branch and merge the fix the same way; then close the issue.
+
+## Steps from an empty computer
+
+### Step 1: Get the code
+
+- **Who:** owner.
+- **Why:** you need your own copy of the project to work on it.
+- **Command:** `git clone <the repo's address>`, then `cd` into the new folder.
+- **Check it worked:** `git status` says which branch you are on.
+- **If it fails:** check that you are signed in to GitHub and can open the repo in the browser.
+
+### Step 2: Check the tools on this computer
+
+- **Who:** owner, once per computer.
+- **Why:** the checks need `gitleaks` and the tools the profiles use; the AI tools need to be installed and signed in before you work with them.
+- **Command:** `scripts/doctor`.
+- **Check it worked:** every tool you use shows "installed", and each AI tool you use shows "signed in". It shows "sign-in not checked" for Gemini CLI, which has no documented way to ask.
+- **If it fails:** install the missing tool from its publisher's own site, or sign in with the command it names, then run `scripts/doctor` again. It only reports, so it is safe to run any time.
+
+### Step 3: Install what the project needs
+
+- **Who:** either.
+- **Why:** the checks need the tools and packages the chosen profiles use.
+- **Command:** `scripts/setup`. In CI, `scripts/setup --ci` does the same but skips branch protection.
+- **Check it worked:** it ends with "Setup finished". It is safe to run again.
+- **If it fails:** it stops at the first command that fails and names it. Fix what that command printed, then run `scripts/setup` again.
+
+The profiles add these setup commands, which `scripts/setup` runs for you, in this order:
+
+$profile_setup
+
+After them, `scripts/setup` asks GitHub to protect `main`, so a change can merge only when the CI job named `check` has passed. This needs the `origin` remote on GitHub and `gh` signed in. On a private repo GitHub answers that it needs GitHub Pro; `scripts/setup` then prints "Branch protection needs GitHub Pro on private repos; skipped.", notes that branch protection is not available under "Notes from setup" in `docs/QUALITY.md` (EN-6), and still finishes. When GitHub switches it on, setup notes that instead. Commit the note. Any other answer from GitHub is printed in full, nothing is noted, and setup still finishes.
+
+### Step 4: Run every check
+
+- **Who:** either.
+- **Why:** it proves the project works on this computer.
+- **Command:** `scripts/check`. Add `--all` to also run the slow checks that CI runs nightly, and `--record` to copy the results into `docs/QUALITY.md`.
+- **Check it worked:** it ends with "All checks passed".
+- **If it fails:** each failed check prints FAIL, its question ID and the end of its output; the full output is in `.check-report/`. Ask your AI tool to fix it, or look the ID up in `docs/QUALITY.md` to see what that check is for.
+
+### Step 5: Switch on the checks before each commit
+
+- **Who:** owner, once per copy of the repo.
+- **Why:** the hooks in `.pre-commit-config.yaml` catch a secret or a bad commit message before it leaves this computer, and refuse a push to `main`.
+- **Command:** `scripts/setup` does this for you (the base profile's setup line, shown in step 3): `uv tool install pre-commit==4.7.0` installs pre-commit once per computer, and `uvx pre-commit install` switches the hooks on in this repo. To do it by hand, run those two commands. They need `uv`; `scripts/doctor` shows whether this computer has it.
+- **Check it worked:** it prints `pre-commit installed at .git/hooks/pre-commit`, `pre-commit installed at .git/hooks/commit-msg` and `pre-commit installed at .git/hooks/pre-push`.
+- **If it fails:** run it inside the repo folder (it needs the `.git` folder). The first commit afterwards takes a few minutes while pre-commit fetches gitleaks; later commits are quick.
+
+### Step 6: Merge a pull request
+
+- **Who:** owner says "merge"; then either runs the command.
+- **Why:** it merges only changes whose checks have all passed, without needing GitHub Pro.
+- **Command:** `scripts/merge <number>`, for example `scripts/merge 12`. It makes a merge commit and keeps each commit's own message; it has no other way to merge.
+- **Check it worked:** it prints "Merged pull request #12".
+- **If it fails:** it prints one line starting "Not merged:" that says why, such as a check that has not finished or that failed. Wait for CI, or fix what failed and push, then run it again. If it says GitHub is still working out whether the pull request can merge, try again in a minute.
+
+## Claude reviewer
+
+Claude reviews normal and careful pull requests on its own, comments on the lines it questions and leaves one summary comment. Quick changes and draft pull requests skip it, to save your Claude usage; marking a draft ready for review starts it. The workflow is `.github/workflows/review.yml`. It needs one thing from you, once: a Claude token saved in GitHub.
+
+- **Who:** owner, once per repo.
+- **Why:** the review runs on your Claude subscription. GitHub keeps the token as a secret, so no file and no chat ever holds it.
+- **Command:** on your Mac, run `claude setup-token` in a terminal. It opens your browser to sign in, then prints a token in the terminal. Copy it. Then on GitHub open the repo, then **Settings**, **Secrets and variables**, **Actions**, and **New repository secret**. Name it `CLAUDE_CODE_OAUTH_TOKEN` and paste the token as its value. Or run `/install-github-app` inside Claude Code instead: it installs the Claude GitHub App, makes the token and saves the secret for you. It also opens a pull request with its own workflow files; close that pull request without merging, because this project has its own.
+- **Keep it secret:** save the token only as that GitHub secret, and never paste it anywhere else: not in a chat with any AI tool, not in a file, not in a commit. If it ever ends up somewhere else, run `claude setup-token` again for a new one and replace the secret.
+- **Check it worked:** open a normal or careful pull request. Its "review" check shows the "claude" job running, and Claude's comments appear on the pull request.
+- **If it fails:** the review never blocks a merge. Without the secret, the job passes with a notice that says the secret is missing. If Claude cannot run (the token expired, your usage limit is reached, or the service is down), the job still passes and the step shows what went wrong. The token lasts about a year; when it stops working, make a new one the same way. Codex and Gemini still review in the meantime.
+
+## Manual steps
+
+Steps only a person can do, such as making accounts or entering keys.
+
+- Save the Claude token as the GitHub secret `CLAUDE_CODE_OAUTH_TOKEN` (see "Claude reviewer" above).

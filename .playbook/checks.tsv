@@ -1,0 +1,5 @@
+# The checks scripts/check runs, one per line, five fields split by tabs: question ID, tool, schedule (every or nightly), the folder to run in (empty means the project root), and the command.
+# This repo has its own scripts/check, which also runs doccheck, generate --check and gitleaks.
+CQ-1	ruff format and ruff check	every		uv run ruff format --check . && uv run ruff check .
+CQ-3	pyright, strict mode	every		uv run pyright
+RE-2	pytest with pytest-cov	every		uv run pytest --cov-fail-under=80

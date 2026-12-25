@@ -1,0 +1,8 @@
+# What the web tools write and git should not store.
+# Stryker's report (RE-3)
+reports/
+# The built screens, Playwright's results and Lighthouse CI's results
+# (written when the project also has the web-app profile)
+dist/
+test-results/
+.lighthouseci/

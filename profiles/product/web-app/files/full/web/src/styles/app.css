@@ -1,0 +1,29 @@
+/* The screens' styles. Every colour, font and space comes from tokens.css. */
+body {
+  margin: 0;
+  padding: var(--space-large);
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  color: var(--color-text);
+  background-color: var(--color-background);
+}
+
+h1 {
+  font-size: var(--font-size-heading);
+}
+
+.skip-link {
+  position: absolute;
+  left: var(--space-small);
+  top: var(--space-small);
+  padding: var(--space-small);
+  color: var(--color-accent);
+  background-color: var(--color-background);
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: none;
+  outline: 2px solid var(--color-focus);
+}

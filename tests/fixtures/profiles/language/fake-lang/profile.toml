@@ -1,0 +1,59 @@
+name = "fake-lang"
+kind = "language"
+summary = "README.md"
+requires = []
+setup = ["echo setup-fake-lang"]
+ci_setup = ["example-org/setup-fake-lang@0123456789abcdef0123456789abcdef01234567 # v1.0.0"]
+precommit = ["CQ-1", "CQ-3"]
+
+[answers.CQ-1]
+tool = "fake-CQ-1"
+command = "true"
+publisher = "Example Org; example.org/tool; checked 2026-12-07"
+
+[answers.CQ-2]
+tool = "fake-CQ-2"
+command = "true"
+publisher = "Example Org; example.org/tool; checked 2026-12-07"
+
+[answers.CQ-3]
+tool = "fake-CQ-3"
+command = "true"
+publisher = "Example Org; example.org/tool; checked 2026-12-07"
+
+[answers.CQ-4]
+tool = "fake-CQ-4"
+command = "true"
+publisher = "Example Org; example.org/tool; checked 2026-12-07"
+
+[answers.CQ-6]
+tool = "fake-CQ-6"
+command = "true"
+publisher = "Example Org; example.org/tool; checked 2026-12-07"
+
+[answers.RE-2]
+tool = "fake-RE-2"
+command = "true"
+publisher = "Example Org; example.org/tool; checked 2026-12-07"
+threshold = { value = 80, direction = "min", unit = "% lines" }
+
+[answers.RE-3]
+tool = "fake-RE-3"
+command = "true"
+publisher = "Example Org; example.org/tool; checked 2026-12-07"
+schedule = "nightly"
+
+[answers.SE-2]
+tool = "fake-SE-2"
+command = "true"
+publisher = "Example Org; example.org/tool; checked 2026-12-07"
+
+[answers.SE-3]
+tool = "fake-SE-3"
+command = "true"
+publisher = "Example Org; example.org/tool; checked 2026-12-07"
+
+[answers.PE-1]
+tool = "fake-PE-1"
+command = "true"
+publisher = "Example Org; example.org/tool; checked 2026-12-07"

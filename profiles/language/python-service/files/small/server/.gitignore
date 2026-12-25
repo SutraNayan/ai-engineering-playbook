@@ -1,0 +1,3 @@
+# What the Python service's tools write and git should not store.
+# coverage.py's data file (RE-2)
+.coverage

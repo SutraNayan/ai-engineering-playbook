@@ -1,0 +1,481 @@
+#!/usr/bin/env bash
+# Merge a pull request, but only when GitHub says every check on it has passed.
+# Works on macOS bash 3.2 and Linux.
+#
+#   scripts/merge <pr-number> [<pr-number>...]
+#
+# It always makes a merge commit, which keeps each commit's own message, so every
+# commit CI checked on the pull request reaches main unchanged, Built-with trailer
+# included. It never squashes or rebases.
+#
+# AI agents run this only after the owner says "merge". For each pull request, in the
+# order given, it asks GitHub three things, through gh (the GitHub command-line tool):
+#   1. the pull request is open and GitHub says it can be merged (right after another pull
+#      request lands GitHub may not know yet, so it asks again, up to five more times, three
+#      seconds apart);
+#   2. at least one check has run on its latest commit, every check has finished,
+#      and each one passed, was skipped or was neutral;
+#   3. if any commit statuses exist (an older kind of check), together they say success.
+# Then it fetches the base branch and works out the change's lane (quick, normal or careful)
+# with the checker, scripts/py and the map from the branch's latest commit, never the pull
+# request's own copy or this folder's, so a change cannot rewrite the rules that judge it.
+# The latest commit also holds any pull request merged moments ago, so quick changes merged
+# together still add up. If this copy of scripts/merge differs from the base branch's, it
+# stops: run it from an up-to-date main, not from a pull request's branch. A normal or
+# careful change needs a review record under docs/reviews/, unless the pull request has the
+# emergency label; then it opens an issue saying the review is due tomorrow. (A quick
+# change, or one that already has its record, needs no issue.) Last, it asks GitHub to merge,
+# naming the commit it checked, so GitHub refuses if anything was pushed in the meantime,
+# and writes the lane into the merge commit's message.
+# If anything is not fine, or it cannot tell, or gh fails, it prints one line saying why,
+# merges nothing more and exits 1. With several pull requests it stops at the first one it
+# cannot merge. Wrong arguments exit 2.
+set -u
+
+cd "$(dirname "$0")/.." || exit 1
+
+usage() {
+  printf 'usage: scripts/merge <pr-number> [<pr-number>...]\n'
+}
+
+# bad_usage MESSAGE: say what is wrong with the arguments, then stop with exit 2.
+bad_usage() {
+  printf 'scripts/merge: %s\n' "$1" >&2
+  usage >&2
+  exit 2
+}
+
+# refuse REASON: say why this pull request was not merged, then stop with exit 1. Each pull
+# request runs in its own subshell (see merge_one), so in a batch this ends only that one.
+refuse() {
+  printf 'Not merged: %s\n' "$1" >&2
+  exit 1
+}
+
+# The pull request numbers, in the order given, kept as one space-separated string
+# (bash 3.2 has no arrays worth relying on). Every one is checked before GitHub is asked
+# about any of them.
+prs=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    -*) bad_usage "unknown option $1" ;;
+    '' | *[!0-9]*) bad_usage "the pull request number must be digits only, not $1" ;;
+    *)
+      case " $prs " in
+        *" $1 "*) bad_usage "pull request #$1 is listed twice" ;;
+      esac
+      prs="$prs $1"
+      ;;
+  esac
+  shift
+done
+prs=${prs# }
+
+[ -n "$prs" ] || bad_usage "give the pull request number"
+
+# github_repo URL: print owner/repo for a GitHub remote address, or nothing.
+github_repo() {
+  path=""
+  case "$1" in
+    https://github.com/* | https://*@github.com/*) path=${1#*github.com/} ;;
+    git@github.com:*) path=${1#git@github.com:} ;;
+    ssh://git@github.com/*) path=${1#ssh://git@github.com/} ;;
+  esac
+  path=${path%/}
+  path=${path%.git}
+  case "$path" in
+    */*/* | /* | */ | '') ;;
+    */*) printf '%s' "$path" ;;
+  esac
+}
+
+# without_credentials URL: print URL with any user[:password]@ removed, so a token kept in
+# the remote address is never printed.
+without_credentials() {
+  case "$1" in
+    *://*)
+      scheme=${1%%://*}
+      rest=${1#*://}
+      authority=${rest%%/*}
+      path=${rest#"$authority"}
+      printf '%s://%s%s' "$scheme" "${authority##*@}" "$path"
+      ;;
+    *@*:*) printf '%s' "${1#*@}" ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
+if ! command -v gh >/dev/null 2>&1; then
+  refuse "gh (the GitHub command-line tool) is not installed. Run scripts/doctor."
+fi
+if ! url=$(git remote get-url origin 2>/dev/null); then
+  refuse "this repo has no origin remote, so there is no GitHub pull request to merge."
+fi
+repo=$(github_repo "$url")
+if [ -z "$repo" ]; then
+  refuse "the origin remote ($(without_credentials "$url")) is not a GitHub address."
+fi
+
+# One temporary folder for everything below, removed when the script ends.
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/merge.XXXXXX") || refuse "could not make a temporary folder."
+trap 'rm -rf "$tmp"' EXIT
+errors="$tmp/errors"
+: >"$errors"
+
+# ask WHAT ARGS...: run gh with ARGS and print what it answers. If gh fails, refuse,
+# naming WHAT and the last line gh printed about the problem.
+ask() {
+  what=$1
+  shift
+  if ! answer=$(gh "$@" 2>"$errors"); then
+    said=$(tail -n 1 "$errors")
+    refuse "GitHub could not $what (gh said: ${said:-nothing})."
+  fi
+  printf '%s' "$answer"
+}
+
+# line N TEXT: print line N of TEXT. Each answer from gh below puts one value per line,
+# so an empty value stays an empty line instead of shifting the others.
+line() {
+  printf '%s\n' "$2" | sed -n "${1}p"
+}
+
+# digits VALUE: succeed only if VALUE is one or more digits.
+digits() {
+  case "$1" in
+    '' | *[!0-9]*) return 1 ;;
+  esac
+  return 0
+}
+
+# sha VALUE: succeed only if VALUE is a full 40-character commit name.
+sha() {
+  case "$1" in
+    *[!0-9a-f]* | '') return 1 ;;
+  esac
+  [ ${#1} -eq 40 ]
+}
+
+# due_date: tomorrow's date (UTC) as YYYY-MM-DD. The first form is macOS's date, the
+# second GNU's.
+due_date() {
+  date -u -v+1d +%F 2>/dev/null || date -u -d '+1 day' +%F
+}
+
+# lane_failed PR WHY: the lane could not be worked out, so nothing is merged.
+lane_failed() {
+  refuse "could not work out the lane of #$1 ($2)."
+}
+
+# counted_records BASE_SHA HEAD: print how many review records (Markdown files other than
+# README.md, slice-review-template.md and checklist.md, added or edited under docs/reviews/)
+# the change adds. It is the same count the checker makes, for a base commit without one.
+counted_records() {
+  git diff --name-only --no-renames --diff-filter=AM -z "$1...$2" -- docs/reviews/ >"$tmp/records" ||
+    return 1
+  count=0
+  while IFS= read -r -d '' file; do
+    case "$file" in
+      docs/reviews/*.md) ;;
+      *) continue ;;
+    esac
+    case "${file##*/}" in
+      README.md | slice-review-template.md | checklist.md) continue ;;
+    esac
+    count=$((count + 1))
+  done <"$tmp/records"
+  printf '%s' "$count"
+}
+
+# lane_of PR BASE_SHA HEAD LABELS: set lane, lane_sentence, records and emergency for the
+# change, using the checker and scripts/py that are in the base commit (never this folder's
+# scripts/py, which a pull request's branch could have changed).
+lane_of() {
+  git cat-file -e "$2^{commit}" 2>/dev/null ||
+    lane_failed "$1" "the base commit ${2%"${2#???????}"} is not in this copy of the project; fetch it and try again"
+  if ! git cat-file -e "$2:scripts/playbook_check.py" 2>/dev/null ||
+    ! git cat-file -e "$2:scripts/py" 2>/dev/null; then
+    base_without_lane=yes
+  elif ! git show "$2:scripts/playbook_check.py" >"$tmp/pc.py" 2>/dev/null ||
+    ! git show "$2:scripts/py" >"$tmp/py" 2>/dev/null; then
+    lane_failed "$1" "could not read the checker in the base commit"
+  elif bash "$tmp/py" "$tmp/pc.py" lane --help >/dev/null 2>&1; then
+    base_without_lane=no
+  elif bash "$tmp/py" -c 'import sys' >/dev/null 2>&1; then
+    base_without_lane=yes
+  else
+    lane_failed "$1" "scripts/py could not run Python 3.11 or newer; run scripts/setup"
+  fi
+  if [ "$base_without_lane" = yes ]; then
+    # A base commit from before playbook 1.1.0 cannot say: treat the change as careful.
+    lane=careful
+    lane_sentence="Careful: the base commit has no lane check yet (playbook 1.1.0 adds it)."
+    records=$(counted_records "$2" "$3") ||
+      lane_failed "$1" "could not list the files this change adds under docs/reviews/"
+    case ",$4," in
+      *,emergency,*) emergency=yes ;;
+      *) emergency=no ;;
+    esac
+    if [ "$emergency" = yes ] && [ "$records" -eq 0 ]; then
+      lane_sentence="$lane_sentence Emergency: the review is due within one day."
+    fi
+    return 0
+  fi
+  if ! out=$(bash "$tmp/py" "$tmp/pc.py" lane --base "$2" --head "$3" --labels "$4" --machine 2>"$errors"); then
+    said=$(tr '\n' ' ' <"$errors" | sed 's/ *$//')
+    lane_failed "$1" "${said:-the lane check gave no reason}"
+  fi
+  lane=$(line 1 "$out")
+  lane_sentence=$(line 2 "$out")
+  records=$(line 3 "$out")
+  emergency=$(line 4 "$out")
+  case "$lane" in
+    quick | normal | careful) ;;
+    *) lane_failed "$1" "the lane check gave an unexpected answer" ;;
+  esac
+  case "$emergency" in
+    yes | no) ;;
+    *) lane_failed "$1" "the lane check gave an unexpected answer" ;;
+  esac
+  if [ -z "$lane_sentence" ] || ! digits "$records" || [ -n "$(line 5 "$out")" ]; then
+    lane_failed "$1" "the lane check gave an unexpected answer"
+  fi
+}
+
+# read_pull PR: print what GitHub says about the pull request, one value per line (see step 1
+# below). GitHub answers mergeable: null while it is still working out whether the pull
+# request can be merged, which happens right after another one lands; then this asks again,
+# up to five more times, three seconds apart. ("If the value is null, then GitHub has
+# started a background job to compute the mergeability": REST docs, "Get a pull request",
+# https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request, checked 2026-12-14.)
+read_pull() {
+  tries=0
+  while :; do
+    answer=$(ask "read pull request #$1" api "repos/$repo/pulls/$1" \
+      --jq '(.state | tostring), (if .mergeable == true then "yes" elif .mergeable == null then "unknown" else "no" end), (.head.sha | tostring), (.base.sha | tostring), ((.base.ref // "") | tostring | gsub("[\r\n]"; " ")), ((.head.ref // "") | tostring | gsub("[\r\n]"; " ")), ([(.labels // [])[] | (.name // "") | ascii_downcase | select(IN("lane:quick", "lane:normal", "lane:careful", "emergency"))] | unique | join(",")), ((.title // "") | tostring | gsub("[\r\n]"; " "))') || exit 1
+    if [ "$(line 1 "$answer")" != open ] || [ "$(line 2 "$answer")" != unknown ] || [ "$tries" -ge 5 ]; then
+      printf '%s' "$answer"
+      return 0
+    fi
+    tries=$((tries + 1))
+    sleep 3
+  done
+}
+
+# merge_one PR: check one pull request and merge it, or refuse (which ends the subshell
+# this runs in with exit 1).
+merge_one() {
+  pr=$1
+
+  # 1. The pull request: open, mergeable (the JSON value true, nothing else), its latest
+  #    (head) commit, the commit it merges into (base), the two branch names, the labels
+  #    that matter (only the four the lane check knows, so a label with a comma in its name
+  #    cannot add another) and the title (any line break turned into a space).
+  pull=$(read_pull "$pr") || exit 1
+  state=$(line 1 "$pull")
+  mergeable=$(line 2 "$pull")
+  head=$(line 3 "$pull")
+  base_sha=$(line 4 "$pull")
+  base_ref=$(line 5 "$pull")
+  head_ref=$(line 6 "$pull")
+  labels=$(line 7 "$pull")
+  title=$(line 8 "$pull")
+  if [ "$state" != "open" ]; then
+    refuse "pull request #$pr is $state, not open."
+  fi
+  case "$mergeable" in
+    yes) ;;
+    unknown) refuse "GitHub is still working out whether pull request #$pr can be merged; try again in a minute." ;;
+    *) refuse "GitHub says pull request #$pr cannot be merged as it is; update its branch first." ;;
+  esac
+  if ! sha "$head"; then
+    refuse "GitHub gave an unexpected head commit for pull request #$pr."
+  fi
+  short=${head%"${head#???????}"}
+
+  # Branch names are used as git arguments below; one that starts with "-" would be read
+  # as an option, so stop before any git command.
+  case "$base_ref" in
+    -*) refuse "the base branch name \"$base_ref\" starts with \"-\", which git would read as an option." ;;
+  esac
+  case "$head_ref" in
+    -*) refuse "the branch name \"$head_ref\" starts with \"-\", which git would read as an option." ;;
+  esac
+
+  # 2. The check runs on that commit: at least one, all read, all finished, none failed.
+  #    The verdict is worked out inside the filter: line 1 is total_count, line 2 the runs
+  #    read, line 3 how many are not finished or did not pass, line 4 the first such run.
+  runs=$(ask "list the checks on commit $short" api "repos/$repo/commits/$head/check-runs?per_page=100" \
+    --jq 'def bad: .status != "completed" or ((.conclusion // "") | IN("success", "skipped", "neutral") | not); (.total_count | tostring), (.check_runs | length | tostring), ([.check_runs[] | select(bad)] | length | tostring), (first(.check_runs[] | select(bad)) | "the check \"\(.name)\" " + (if .status != "completed" then "has not finished yet (\(.status)); try again when it has" elif (.conclusion // "") == "" then "finished with no result" else "ended \(.conclusion); fix it, push, and try again" end))') || exit 1
+  total=$(line 1 "$runs")
+  read_count=$(line 2 "$runs")
+  failing=$(line 3 "$runs")
+  if ! digits "$total" || ! digits "$read_count" || ! digits "$failing"; then
+    refuse "GitHub gave an unexpected answer about the checks on commit $short."
+  fi
+  if [ "$total" -eq 0 ] || [ "$read_count" -eq 0 ]; then
+    refuse "no checks have run on commit $short yet; wait for CI to start, then try again."
+  fi
+  if [ "$total" -gt "$read_count" ]; then
+    refuse "commit $short has $total checks but only $read_count could be read; check them on GitHub."
+  fi
+  if [ "$failing" -ne 0 ]; then
+    first=$(line 4 "$runs")
+    refuse "${first:-a check has not finished or did not pass}."
+  fi
+
+  # 3. The commit statuses (an older kind of check): if there are any, all must be success.
+  combined=$(ask "read the commit statuses on commit $short" api "repos/$repo/commits/$head/status" \
+    --jq '(.state | tostring), (.total_count | tostring)') || exit 1
+  combined_state=$(line 1 "$combined")
+  statuses=$(line 2 "$combined")
+  if ! digits "$statuses"; then
+    refuse "GitHub gave an unexpected answer about the commit statuses on commit $short."
+  fi
+  if [ "$statuses" -gt 0 ] && [ "$combined_state" != "success" ]; then
+    refuse "the commit statuses on commit $short say $combined_state, not success."
+  fi
+
+  # 4. The lane. Fetch the pull request's commits and the base branch, then ask the checker
+  #    that is in the base branch's latest commit (not the pull request's own copy, which the
+  #    change could have edited to downgrade itself). GitHub's base commit can be older than
+  #    that tip, as when another pull request has just been merged; the tip holds that merge,
+  #    so quick changes merged together add up. Anything it cannot tell is a refusal, never a
+  #    quick change.
+  if ! sha "$base_sha"; then
+    refuse "GitHub gave an unexpected base commit for pull request #$pr."
+  fi
+  if [ -z "$head_ref" ] || [ -z "$title" ]; then
+    refuse "GitHub gave no branch name or title for pull request #$pr."
+  fi
+  if [ -z "$base_ref" ] || ! git check-ref-format "refs/heads/$base_ref" 2>/dev/null; then
+    refuse "GitHub gave an unexpected base branch for pull request #$pr."
+  fi
+  if ! git fetch --quiet --end-of-options origin "+refs/pull/$pr/head:refs/playbook/pr-$pr" "+refs/heads/$base_ref:refs/playbook/base" 2>"$errors"; then
+    said=$(tail -n 1 "$errors")
+    lane_failed "$pr" "could not fetch it from origin: ${said:-git gave no reason}"
+  fi
+  fetched=$(git rev-parse --verify --quiet "refs/playbook/pr-$pr^{commit}") || fetched=""
+  if [ "$fetched" != "$head" ]; then
+    refuse "pull request #$pr has changed since GitHub was asked about it (its branch moved); try again."
+  fi
+  tip=$(git rev-parse --verify --quiet "refs/playbook/base^{commit}") || tip=""
+  if ! sha "$tip" || ! git merge-base --is-ancestor "$base_sha" "$tip" 2>/dev/null; then
+    lane_failed "$pr" "GitHub's base commit ${base_sha%"${base_sha#???????}"} is not part of $base_ref as fetched from origin; try again in a minute"
+  fi
+
+  # This copy of scripts/merge must be the base branch's own: one run from a pull request's
+  # branch could be that pull request's edited copy.
+  if git cat-file -e "$tip:scripts/merge" 2>/dev/null; then
+    git show "$tip:scripts/merge" >"$tmp/merge" 2>/dev/null ||
+      lane_failed "$pr" "could not read scripts/merge in $base_ref"
+    if ! cmp -s "$tmp/merge" scripts/merge; then
+      refuse "scripts/merge here differs from $base_ref's copy: switch to an up-to-date $base_ref (git switch $base_ref && git pull --ff-only) and run it again."
+    fi
+  fi
+  lane_of "$pr" "$tip" "$head" "$labels"
+  printf '#%s: %s\n' "$pr" "$lane_sentence"
+
+  # 5. A normal or careful change needs a review record, unless it is an emergency.
+  if [ "$lane" != quick ] && [ "$records" -eq 0 ] && [ "$emergency" = no ]; then
+    case "$lane" in
+      normal) shown=Normal ;;
+      *) shown=Careful ;;
+    esac
+    refuse "#$pr is $shown and has no review record; add one under docs/reviews/ (docs/reviews/slice-review-template.md) and push it."
+  fi
+
+  # 6. The emergency counts only when it is needed: a change that is not quick and has no
+  #    review record yet. Any other change records its own lane (so a quick change still adds
+  #    up toward its area's review limit) and needs no review issue.
+  recorded=$lane
+  urgent=no
+  if [ "$emergency" = yes ] && [ "$lane" != quick ] && [ "$records" -eq 0 ]; then
+    recorded=emergency
+    urgent=yes
+  fi
+
+  # 7. Merge with a merge commit, naming the commit that was checked: GitHub refuses if the
+  #    branch has moved since. The commit's message ends with the lane line, which the lane
+  #    check reads later (it reads the last "Lane:" line); the title has had its line
+  #    breaks removed above, so it cannot add a line of its own after it.
+  #    commit_title and commit_message are fields of GitHub's "Merge a pull request"
+  #    (PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge); confirmed in the REST docs,
+  #    https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request, on 2026-12-14.
+  message="$title"$'\n\n'"Lane: $recorded"
+  merged=$(ask "merge pull request #$pr" api -X PUT "repos/$repo/pulls/$pr/merge" \
+    -f "merge_method=merge" -f "sha=$head" \
+    -f "commit_title=Merge pull request #$pr from $head_ref" \
+    -f "commit_message=$message" --jq '.merged == true') || exit 1
+  if [ "$merged" != "true" ]; then
+    refuse "GitHub did not confirm the merge of pull request #$pr; look at it on GitHub."
+  fi
+  printf 'Merged pull request #%s (merge commit, lane %s, checked commit %s). CI now runs again on main; if it fails, it opens an issue.\n' "$pr" "$recorded" "$short"
+
+  # 8. An emergency change is reviewed within a day: now that it is merged, open the issue
+  #    that says so. If that fails the merge cannot be undone, so say what to do by hand and
+  #    exit 3, which the loop below counts as merged but not fully done.
+  if [ "$urgent" = yes ]; then
+    due=$(due_date) || due="tomorrow"
+    if ! issue=$(gh api -X POST "repos/$repo/issues" \
+      -f "title=Review emergency change #$pr by $due" \
+      -f "body=Pull request #$pr (https://github.com/$repo/pull/$pr) was merged as an emergency, before it had a review record. Review it, add a review record under docs/reviews/ (docs/reviews/slice-review-template.md), and merge the record by $due." \
+      --jq '.number | tostring' 2>"$errors"); then
+      said=$(tail -n 1 "$errors")
+      printf 'Merged #%s, but could not open the review issue: %s. Open one by hand: Review emergency change #%s by %s.\n' "$pr" "${said:-gh gave no reason}" "$pr" "$due" >&2
+      exit 3
+    fi
+    if ! digits "$issue"; then
+      printf 'Merged #%s, but could not open the review issue: GitHub gave an unexpected answer. Open one by hand: Review emergency change #%s by %s.\n' "$pr" "$pr" "$due" >&2
+      exit 3
+    fi
+    printf '#%s: opened review issue #%s, due %s.\n' "$pr" "$issue" "$due"
+  fi
+}
+
+# Merge them in order; stop at the first that is refused (exit 1) or whose merge went
+# through but whose emergency issue could not be opened (exit 3).
+merged_list=""
+failed=""
+issue_failed=""
+untried=""
+for number in $prs; do
+  if [ -n "$failed" ] || [ -n "$issue_failed" ]; then
+    untried="$untried #$number"
+    continue
+  fi
+  (merge_one "$number")
+  status=$?
+  case "$status" in
+    0) merged_list="$merged_list #$number" ;;
+    3)
+      merged_list="$merged_list #$number"
+      issue_failed=$number
+      ;;
+    *) failed=$number ;;
+  esac
+done
+
+if [ -z "$failed" ] && [ -z "$issue_failed" ]; then
+  exit 0
+fi
+
+# With several pull requests, say which merged and which did not.
+case "$prs" in
+  *" "*)
+    notes=""
+    [ -z "$failed" ] || notes="#$failed (reason above)"
+    for number in $untried; do
+      notes="${notes:+$notes, }$number (not tried)"
+    done
+    summary="Merged: ${merged_list# }."
+    [ -n "$merged_list" ] || summary="Merged: none."
+    [ -z "$notes" ] || summary="$summary Not merged: $notes."
+    printf '%s\n' "$summary" >&2
+    ;;
+esac
+exit 1

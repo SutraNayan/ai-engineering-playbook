@@ -1,0 +1,101 @@
+# CI for $name, written by `playbook init` from playbook $version.
+#
+# The job named "check" runs scripts/setup --ci and then scripts/check on a fresh
+# Linux machine. scripts/merge and branch protection wait for it by that name.
+# It runs on every pull request and every push to main. Nightly, and when a
+# release tag (v1.2.0 and so on) is pushed, it runs scripts/check --all, which adds
+# the slow checks. If it fails on main, the "alarm" job opens an issue.
+#
+# Every action is pinned to a full commit, with its version in a comment
+# (scripts/playbook_check.py workflows checks this). Dependabot proposes updates.
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  schedule:
+    # Every night at 03:17 UTC, a minute GitHub is less busy than the hour.
+    - cron: '17 3 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # actions/checkout v7.0.1, from https://github.com/actions/checkout/releases/tag/v7.0.1
+      # (the tag's commit from `git ls-remote https://github.com/actions/checkout
+      # refs/tags/v7.0.1*`, a tag with no ^{} line), checked 2026-12-14.
+      # Full history (fetch-depth: 0): gitleaks scans every commit, and the commit message
+      # check reads the commit a merge brings in.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+$ci_steps
+      - name: Download and verify gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          # SHA-256 of gitleaks_8.30.1_linux_x64.tar.gz, from the release's checksums file
+          # (https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1), checked 2026-12-08.
+          # Kept here, not downloaded with the file, so a replaced release file is refused.
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          base="https://github.com/gitleaks/gitleaks/releases/download/v$${GITLEAKS_VERSION}"
+          tarball="gitleaks_$${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -O "$${base}/$${tarball}"
+          printf '%s  %s\n' "$${GITLEAKS_SHA256}" "$${tarball}" | sha256sum --check --strict
+          mkdir -p "$${RUNNER_TEMP}/bin"
+          tar -xzf "$${tarball}" -C "$${RUNNER_TEMP}/bin" gitleaks
+          rm -f "$${tarball}"
+          echo "$${RUNNER_TEMP}/bin" >> "$${GITHUB_PATH}"
+      - run: scripts/setup --ci
+      # GH_TOKEN (read-only here) lets scripts/check ask GitHub whether a commit is
+      # Dependabot's own verified commit, which needs no Built-with trailer.
+      # On a pull request, --base makes scripts/check say the lane, check every commit's
+      # message, and skip a check whose folder nothing changed in. The base branch comes
+      # from the environment, never pasted into the script as an expression.
+      - if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: $${{ github.token }}
+        run: scripts/check --base "origin/$$GITHUB_BASE_REF"
+      - if: github.event_name == 'push' && github.ref_type != 'tag'
+        env:
+          GH_TOKEN: $${{ github.token }}
+        run: scripts/check
+      - if: github.event_name == 'schedule' || github.ref_type == 'tag'
+        env:
+          GH_TOKEN: $${{ github.token }}
+        run: scripts/check --all
+
+  alarm:
+    needs: check
+    if: failure() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      # One open issue at a time: if one already says main is broken (say the nightly
+      # run fails again), add a comment to it instead of opening another.
+      - name: Open an issue saying main is broken
+        env:
+          GH_TOKEN: $${{ github.token }}
+        run: |
+          short="$${GITHUB_SHA:0:7}"
+          run_url="$${GITHUB_SERVER_URL}/$${GITHUB_REPOSITORY}/actions/runs/$${GITHUB_RUN_ID}"
+          open=""
+          if found=$$(gh api "repos/$${GITHUB_REPOSITORY}/issues?state=open&per_page=100" --jq '[.[] | select(.pull_request == null) | select(.title | startswith("main is broken:")) | .number] | first // empty'); then
+            open="$${found}"
+          fi
+          if [ -n "$${open}" ]; then
+            gh api "repos/$${GITHUB_REPOSITORY}/issues/$${open}/comments" -f "body=The checks failed on main again, at commit $${short}: $${run_url}"
+            exit 0
+          fi
+          body="The checks failed on main at commit $${short}. Nothing more should merge until they pass again.
+          See what failed here: $${run_url}
+          Fix it on a branch, open a pull request, and merge it with scripts/merge once its checks pass. Then close this issue."
+          gh api "repos/$${GITHUB_REPOSITORY}/issues" -f "title=main is broken: $${short}" -f "body=$${body}"

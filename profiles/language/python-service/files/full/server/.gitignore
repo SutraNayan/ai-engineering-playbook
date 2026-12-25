@@ -1,0 +1,7 @@
+# What the Python service's tools write and git should not store.
+# mutmut's copies of the code (RE-3)
+mutants/
+# import-linter's cache (CQ-6)
+.import_linter_cache/
+# coverage.py's data file (RE-2)
+.coverage

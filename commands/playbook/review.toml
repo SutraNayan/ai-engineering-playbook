@@ -1,0 +1,5 @@
+# Gemini CLI custom command /playbook:review. Format: docs/learn/ai-tool-adapters.md.
+description = "Review a pull request against the project's checklist and post the findings once you say so (the review skill). Type the pull request number after the command."
+prompt = """
+Activate the `review` skill and follow it from the top, for pull request number {{args}}.
+"""

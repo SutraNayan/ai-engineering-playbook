@@ -1,0 +1,15 @@
+{
+  "forbidden": [
+    {
+      "name": "core-imports-nothing-outer",
+      "comment": "The core holds the business rules in plain TypeScript: it imports nothing from api, features or styles (CQ-6).",
+      "severity": "error",
+      "from": { "path": "^src/core/" },
+      "to": { "path": "^src/(api|features|styles)/" }
+    }
+  ],
+  "options": {
+    "doNotFollow": { "path": "node_modules" },
+    "tsConfig": { "fileName": "tsconfig.json" }
+  }
+}

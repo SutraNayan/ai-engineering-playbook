@@ -1,0 +1,46 @@
+# The base profile. Every project gets it, whatever its language.
+#
+# It answers no question itself: the kit's own checks (the secret scan, the
+# folder map, the AI tool files, the CI pins and the commit messages) are built
+# into scripts/check, .pre-commit-config.yaml and the CI file. This profile
+# records who publishes the outside tools those checks use, and installs the
+# pre-commit hooks on a person's computer. A base profile lists no precommit
+# IDs: the kit's own hooks are built in.
+#
+# Publisher records: both tools were chosen for an earlier project, Maya;
+# every fact below was checked
+# again on 2026-12-08 against the PyPI page, the source repo's history and
+# pypistats.org. A figure that could not be checked says "not confirmed".
+name = "common"
+kind = "base"
+summary = "README.md"
+requires = []
+
+# Installs pre-commit 4.7.0 once per computer as a uv tool, then switches the hooks on in
+# this repo. A uv tool install keeps a fixed path for the hook to call; a bare `uvx`
+# run lives in uv's cache, which `uv cache clean` deletes (uv docs, "Tools": "If a
+# tool is already installed, `uv tool run` will use the installed version";
+# https://docs.astral.sh/uv/concepts/tools/, checked 2026-12-08). `pre-commit
+# install` reads default_install_hook_types from .pre-commit-config.yaml, so it
+# installs the pre-commit, commit-msg and pre-push hooks
+# (https://pre-commit.com/#pre-commit-install, checked 2026-12-08).
+# scripts/setup --ci sets PLAYBOOK_SETUP_CI=1: CI runs every check itself and
+# never commits, so it skips this.
+setup = [
+  'if [ "${PLAYBOOK_SETUP_CI:-}" = 1 ]; then echo "pre-commit hooks not installed (--ci): CI runs every check itself"; else uv tool install pre-commit==4.7.0 && uvx pre-commit install; fi',
+]
+
+# The CI file downloads gitleaks itself and checks its published checksum, so no
+# CI step is added here.
+ci_setup = []
+precommit = []
+
+# No guard-rail files: this profile ships no .gitleaks.toml or .semgrep.yml (gitleaks and
+# semgrep run with their own defaults and the rule sets named in the language profiles).
+guard_rails = []
+
+[tools.gitleaks]
+publisher = "Gitleaks project, led by Zachary Rice (zricethezav), MIT licence; github.com/gitleaks/gitleaks; first commit 2018-01-27, 235 contributors, last commit 2026-10-23, latest release v8.30.1 (2026-03-12), the version the CI file and pre-commit hook pin; download figures not confirmed (GitHub's API was not reachable from here); used in Maya; checked 2026-12-08"
+
+[tools.pre-commit]
+publisher = "pre-commit dev team, led by Anthony Sottile, MIT licence; github.com/pre-commit/pre-commit; on PyPI since 2014-06-17, latest release 4.7.0 (2026-10-12, confirmed again on PyPI on 2026-12-08), the version the setup line pins, about 152 million downloads last month (pypistats.org); used in Maya; checked 2026-12-08"

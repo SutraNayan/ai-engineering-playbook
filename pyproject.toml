@@ -1,0 +1,51 @@
+[build-system]
+requires = ["uv_build>=0.11.0,<0.12"]
+build-backend = "uv_build"
+
+[project]
+name = "engineering-playbook"
+version = "1.1.0"
+description = "Engineering rules, templates and the playbook command"
+readme = "README.md"
+requires-python = "==3.13.*"
+dependencies = []
+
+[project.scripts]
+playbook = "playbook_tools.cli:main"
+
+[dependency-groups]
+dev = ["pytest", "pytest-cov", "ruff", "pyright", "pre-commit", "pyyaml"]
+
+[tool.uv.build-backend]
+module-root = "tools"
+module-name = "playbook_tools"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# The slow sample projects (tests/test_samples.py) are left out unless asked for with
+# `-m slow`; .github/workflows/samples.yml runs them.
+addopts = "--cov=playbook_tools --cov-report=term-missing -m 'not slow'"
+markers = ["slow: builds and checks a real sample project; run with -m slow"]
+
+[tool.coverage.run]
+branch = true
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["tools", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "C90", "N"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.pyright]
+include = ["tools", "tests"]
+typeCheckingMode = "strict"
+pythonVersion = "3.13"
+extraPaths = ["tools"]

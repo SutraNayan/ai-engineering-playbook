@@ -1,0 +1,5 @@
+# Gemini CLI custom command /playbook:audit. Format: docs/learn/ai-tool-adapters.md.
+description = "Compare this repo with the engineering playbook and save the report (the audit-a-project skill)."
+prompt = """
+Activate the `audit-a-project` skill and follow it from the top.
+"""

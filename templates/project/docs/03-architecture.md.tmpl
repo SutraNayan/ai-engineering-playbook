@@ -1,0 +1,47 @@
+# Step 3: Architecture
+
+The parts of the system, how they connect, and where each file lives.
+
+## Parts and connections
+
+Each part, what it does, and which parts it talks to.
+
+Not written yet.
+
+## Code layers
+
+Full projects use these layers:
+
+- **Core:** business rules, plain code.
+- **Actions:** what the app does.
+- **Adapters:** outside services, databases, data sources, each behind an interface.
+- **API:** the contract.
+- **UI:** pages, components, styles.
+
+Small tools keep their rules in their own module with no framework imports.
+
+Dependencies point inward: the core imports nothing from outer layers. A boundary check enforces it. One feature name in every layer; tests mirror the tree.
+
+## Contracts
+
+How the parts talk to each other, and where each contract is written down. The UI's view of the data is generated from the API contract, so a contract change breaks the build loudly, not the screen silently.
+
+Not written yet.
+
+## Where things live
+
+The code tree, and one line for each folder saying what it holds. `.playbook/map.toml` holds the same list for the structure check; change both in the same change, with a decision record.
+
+| Folder | What it holds |
+|---|---|
+$folder_rows
+
+## Threat model
+
+What is sensitive and what protects it is in [the threat model](security/threat-model.md).
+
+## Owner checklist
+
+- [ ] The parts and how they connect make sense to you.
+- [ ] The code tree and its "where things live" table are approved.
+- [ ] The threat model names what is sensitive and what protects it.

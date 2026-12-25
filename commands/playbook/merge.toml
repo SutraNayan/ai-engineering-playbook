@@ -1,0 +1,5 @@
+# Gemini CLI custom command /playbook:merge. Format: docs/learn/ai-tool-adapters.md.
+description = "Merge a pull request through scripts/merge after the owner says merge (the merge skill)."
+prompt = """
+Activate the `merge` skill and follow it from the top.
+"""

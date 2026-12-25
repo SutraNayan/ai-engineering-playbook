@@ -1,0 +1,9 @@
+{
+  "ci": {
+    "collect": {
+      "staticDistDir": "./dist",
+      "settings": { "chromeFlags": "--no-sandbox" }
+    },
+    "assert": { "budgetsFile": "budget.json" }
+  }
+}

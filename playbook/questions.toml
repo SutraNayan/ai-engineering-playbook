@@ -1,0 +1,363 @@
+# The question catalogue. Each [[question]] is one thing every project must answer.
+
+[[question]]
+id = "CQ-1"
+group = "code-quality"
+text = "Style and formatting are checked"
+min_size = "small"
+applies_when = "always"
+answered_by = "profile"
+evidence = "The check command fails on a badly formatted file, and the formatter's setting is in the project's config."
+
+[[question]]
+id = "CQ-2"
+group = "code-quality"
+text = "Names follow the language's standard"
+min_size = "full"
+applies_when = "always"
+answered_by = "profile"
+evidence = "A naming rule is switched on in the linter config, and the check command fails on a name that breaks it."
+
+[[question]]
+id = "CQ-3"
+group = "code-quality"
+text = "Types are checked"
+min_size = "small"
+applies_when = "always"
+answered_by = "profile"
+evidence = "The check command runs a type checker and fails when a type is wrong."
+
+[[question]]
+id = "CQ-4"
+group = "code-quality"
+text = "Functions stay small and simple (complexity limit)"
+min_size = "full"
+applies_when = "always"
+answered_by = "profile"
+evidence = "The linter config sets a complexity limit, and the check command fails on a function over it."
+
+[[question]]
+id = "CQ-5"
+group = "code-quality"
+text = "Files sit where the map says"
+min_size = "full"
+applies_when = "always"
+answered_by = "kit"
+evidence = "The structure check in the check command fails when a file sits outside the places the map lists."
+
+[[question]]
+id = "CQ-6"
+group = "code-quality"
+text = "The core imports nothing from outer layers"
+min_size = "full"
+applies_when = "always"
+answered_by = "profile"
+evidence = "A boundary check in the check command fails when core code imports from an outer layer."
+
+[[question]]
+id = "CQ-7"
+group = "code-quality"
+text = "Commit messages follow Conventional Commits with a `Built-with` trailer"
+min_size = "full"
+applies_when = "always"
+answered_by = "kit"
+evidence = "The commit-msg hook rejects a message without the right form, and `git log` shows the trailer on each commit, except Dependabot's own commits, which GitHub verifies."
+
+[[question]]
+id = "RE-1"
+group = "reliability"
+text = "Tests are written first, from requirement IDs"
+min_size = "full"
+applies_when = "always"
+answered_by = "review"
+evidence = "Each review record shows tests that cite requirement IDs and were committed before the code they test."
+
+[[question]]
+id = "RE-2"
+group = "reliability"
+text = "Tests run, with a coverage floor"
+min_size = "small"
+applies_when = "always"
+answered_by = "profile"
+evidence = "The check command runs the tests and fails when coverage drops below the floor in the config."
+
+[[question]]
+id = "RE-3"
+group = "reliability"
+text = "Mutation testing proves the tests catch bugs"
+min_size = "full"
+applies_when = "always"
+answered_by = "profile"
+evidence = "The latest mutation run in the check results shows its score against the pass mark."
+
+[[question]]
+id = "RE-4"
+group = "reliability"
+text = "End-to-end tests click through the approved journeys"
+min_size = "full"
+applies_when = "screens"
+answered_by = "profile"
+evidence = "The end-to-end run in the check results lists each approved journey as passed."
+
+[[question]]
+id = "RE-5"
+group = "reliability"
+text = "Failure cases are tested"
+min_size = "full"
+applies_when = "always"
+answered_by = "review"
+evidence = "The review record for each slice names the failure cases tested and where those tests are."
+
+[[question]]
+id = "SE-1"
+group = "security"
+text = "Secret scanning"
+min_size = "small"
+applies_when = "always"
+answered_by = "kit"
+evidence = "The secret scan runs in the check command and in CI, and fails on a planted fake secret."
+
+[[question]]
+id = "SE-2"
+group = "security"
+text = "Code security patterns"
+min_size = "full"
+applies_when = "always"
+answered_by = "profile"
+evidence = "The check command runs a security scanner and fails on a known unsafe pattern."
+
+[[question]]
+id = "SE-3"
+group = "security"
+text = "Dependency audit and automatic update requests"
+min_size = "full"
+applies_when = "always"
+answered_by = "profile"
+evidence = "The check results show a dependency audit, and the update-request settings are in the repo."
+
+[[question]]
+id = "SE-4"
+group = "security"
+text = "Every dependency is vetted before it's added"
+min_size = "full"
+applies_when = "always"
+answered_by = "review"
+evidence = "The review record for each new dependency says who made it, why it was chosen and what it was checked for."
+
+[[question]]
+id = "SE-5"
+group = "security"
+text = "Threat model"
+min_size = "full"
+applies_when = "always"
+answered_by = "document"
+evidence = "`docs/security/threat-model.md` names what is sensitive and what protects it."
+document = "docs/security/threat-model.md"
+
+[[question]]
+id = "SE-6"
+group = "security"
+text = "CI steps pinned to exact versions"
+min_size = "full"
+applies_when = "always"
+answered_by = "kit"
+evidence = "Every step in the CI files names an exact version or commit, and a check fails on one that does not."
+
+[[question]]
+id = "PE-1"
+group = "performance"
+text = "Performance budgets measured"
+min_size = "full"
+applies_when = "always"
+answered_by = "profile"
+evidence = "The check results show each budget set for the product type and the latest measured number."
+
+[[question]]
+id = "AC-1"
+group = "accessibility"
+text = "Accessibility checks and keyboard use"
+min_size = "full"
+applies_when = "screens"
+answered_by = "profile"
+evidence = "The check results show the automated accessibility run and a keyboard-only pass over each journey."
+
+[[question]]
+id = "AI-1"
+group = "ai-behaviour"
+text = "Standing test sets block releases"
+min_size = "full"
+applies_when = "ai-agent"
+answered_by = "profile"
+evidence = "The release check lists each standing test set with its pass mark and fails the release below it."
+
+[[question]]
+id = "OP-1"
+group = "operations"
+text = "Deploy and rollback steps; rollback version recorded each release"
+min_size = "full"
+applies_when = "runs-live"
+answered_by = "document"
+evidence = "`docs/operations.md` has written deploy and rollback steps and the rollback version for the latest release."
+document = "docs/operations.md"
+
+[[question]]
+id = "OP-2"
+group = "operations"
+text = "Logs"
+min_size = "full"
+applies_when = "runs-live"
+answered_by = "document"
+evidence = "`docs/operations.md` says where the logs are, what is logged and how to read them."
+document = "docs/operations.md"
+
+[[question]]
+id = "OP-3"
+group = "operations"
+text = "Alerts"
+min_size = "full"
+applies_when = "runs-live"
+answered_by = "document"
+evidence = "`docs/operations.md` lists each alert, what triggers it and who is told."
+document = "docs/operations.md"
+
+[[question]]
+id = "OP-4"
+group = "operations"
+text = "Backups restored at least once"
+min_size = "full"
+applies_when = "runs-live"
+answered_by = "document"
+evidence = "`docs/operations.md` records the date of the last test restore and whether it worked."
+document = "docs/operations.md"
+
+[[question]]
+id = "OP-5"
+group = "operations"
+text = "How long data is kept"
+min_size = "full"
+applies_when = "runs-live"
+answered_by = "document"
+evidence = "`docs/operations.md` states how long each kind of data is kept and how it is removed."
+document = "docs/operations.md"
+
+[[question]]
+id = "OR-1"
+group = "outside-rules"
+text = "Laws, data licences and platform terms, and what the project does about each"
+min_size = "full"
+applies_when = "always"
+answered_by = "document"
+evidence = "`docs/02-requirements.md` lists each law, licence and platform term with what the project does about it."
+document = "docs/02-requirements.md"
+
+[[question]]
+id = "CO-1"
+group = "cost"
+text = "Running cost measured and recorded"
+min_size = "full"
+applies_when = "runs-live"
+answered_by = "document"
+evidence = "`docs/operations.md` records the running cost, how it was measured and the date."
+document = "docs/operations.md"
+
+[[question]]
+id = "EN-1"
+group = "enforcement"
+text = "Checks run before every commit"
+min_size = "small"
+applies_when = "always"
+answered_by = "kit"
+evidence = "The pre-commit hook is installed and blocks a commit while a check fails."
+
+[[question]]
+id = "EN-2"
+group = "enforcement"
+text = "Checks run in CI"
+min_size = "small"
+applies_when = "always"
+answered_by = "kit"
+evidence = "The CI workflow runs the check command on every pull request, and its latest run is visible on the repo."
+
+[[question]]
+id = "EN-3"
+group = "enforcement"
+text = "AI agents never push to `main`"
+min_size = "full"
+applies_when = "always"
+answered_by = "kit"
+evidence = "A pre-push hook refuses a push to `main`, `AGENTS.md` forbids it, and `main` takes changes only through the merge helper; where GitHub allows branch protection, it blocks pushes too."
+
+[[question]]
+id = "EN-4"
+group = "enforcement"
+text = "Merges only through the helper that refuses failing checks"
+min_size = "full"
+applies_when = "always"
+answered_by = "kit"
+evidence = "The merge helper script refuses to merge while checks are failing, pending or missing."
+
+[[question]]
+id = "EN-5"
+group = "enforcement"
+text = "An alarm when `main` breaks"
+min_size = "full"
+applies_when = "always"
+answered_by = "kit"
+evidence = "A CI workflow runs on `main` and raises an alert when it fails."
+
+[[question]]
+id = "EN-6"
+group = "enforcement"
+text = "Branch protection when the plan allows it"
+min_size = "full"
+applies_when = "always"
+answered_by = "kit"
+evidence = "The repo's branch protection settings require the checks, or the project records that the plan does not allow it."
+
+[[question]]
+id = "EN-7"
+group = "enforcement"
+text = "AI tool adapters point to `AGENTS.md`"
+min_size = "small"
+applies_when = "always"
+answered_by = "kit"
+evidence = "Each AI tool's rules file is a short pointer to `AGENTS.md`, and the adapter check fails if one holds rules of its own."
+
+[[question]]
+id = "EX-1"
+group = "explainability"
+text = "The setup guide works from an empty machine, proven in CI"
+min_size = "small"
+applies_when = "always"
+answered_by = "kit"
+evidence = "A CI job follows `docs/setup/README.md` on a clean machine, and its latest run is green."
+
+[[question]]
+id = "EX-2"
+group = "explainability"
+text = "A \"where things live\" map"
+min_size = "full"
+applies_when = "always"
+answered_by = "document"
+evidence = "`docs/03-architecture.md` has a table saying where each kind of thing lives."
+document = "docs/03-architecture.md"
+
+[[question]]
+id = "EX-3"
+group = "explainability"
+text = "Decision records"
+min_size = "full"
+applies_when = "always"
+answered_by = "document"
+evidence = "`docs/adr/README.md` lists every decision record with its status."
+document = "docs/adr/README.md"
+
+[[question]]
+id = "EX-4"
+group = "explainability"
+text = "A top-to-bottom explainer"
+min_size = "full"
+applies_when = "always"
+answered_by = "document"
+evidence = "`docs/learn/README.md` explains the whole system in plain words, from top to bottom."
+document = "docs/learn/README.md"
