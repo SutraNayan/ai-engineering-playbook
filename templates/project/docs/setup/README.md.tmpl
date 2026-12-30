@@ -6,18 +6,20 @@ Whenever an AI tool installs or sets up anything, it updates this guide in the s
 
 ## Next steps
 
-Do these in order, in a terminal in the new project folder. `docs/setup/README.md` has the details.
+Do these in order, in a terminal in the new project folder. `docs/setup/README.md` has the details, and help for your first time with Git.
 
 1. If the folder is not a git repo yet, run `git init -b main`.
 2. Run `scripts/doctor`. It lists the tools on this computer. Install the ones the project needs; `gitleaks` is always needed.
 3. Run `scripts/setup`. It installs what the project needs and switches the automatic checks on.
-4. Agree with the owner what is risky in this project. Fill in `[lanes]` in `.playbook/map.toml`, then set `confirmed_by_owner` to today's date.
+4. Agree with the owner what is risky in this project. Fill in `[lanes]` in `.playbook/map.toml`, with today's date in quotes: `confirmed_by_owner = "2027-01-31"`.
 5. Run `scripts/check`. It must end with "All checks passed". Until step 4 is done, it fails on purpose.
 6. Save it all, lock files too: `git add -A`, then `git commit -m "feat: start the project" -m "Built-with: human"` (or the AI tool's name).
 7. Make the repo on GitHub, add it as `origin`, and run `git push --no-verify -u origin main`, this once only. Then run `scripts/setup` again.
 8. Open the folder in your AI tool, ask it to follow `AGENTS.md`, and $first_step.
 
-**If this is your first time with Git on this computer** (steps 6 and 7):
+## Your first time with Git on this computer
+
+You need this for steps 6 and 7 above.
 
 - Tell Git who you are, once: `git config --global user.name "Your Name"`, then `git config --global user.email "you@example.com"`. GitHub has a private address you can use here, under **Settings**, **Emails**.
 - On GitHub, make the repo empty: no README, no licence, no `.gitignore`. Then connect it: `git remote add origin <the repo's address>`.
