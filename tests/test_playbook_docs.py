@@ -354,6 +354,7 @@ def test_a_missing_profile_never_decides_the_technology() -> None:
         assert "never counts for or against an option" in text, path
         assert "is built first" not in text, path
         assert "stop and tell the owner: that profile" not in text, path
+        assert "--size <small|full>\n" in text, path  # no profile has to be named
 
 
 def test_the_rules_name_no_front_end_framework() -> None:

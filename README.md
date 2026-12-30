@@ -41,7 +41,7 @@ The important part is the middle: **a script picks the lane, not the AI.** An ag
 - **[A seven-step process](playbook/02-process.md)** from idea to working code, with a checklist of what I approve at each step
 - **A start command** that creates a new project with its checks, automatic tests and AI instructions already in place
 - **An audit command** that compares an existing project with the playbook and writes a catch-up plan
-- **[Sixteen decision records](docs/adr/README.md)** with the options, the choice and the reason
+- **[Seventeen decision records](docs/adr/README.md)** with the options, the choice and the reason
 
 ## Try it
 

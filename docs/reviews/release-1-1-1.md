@@ -16,17 +16,18 @@
 ## Checks
 
 - The three sample projects (`uv run pytest -m slow`): 3 passed. Before the fix to their test, the web sample failed twice, because a stopped web server was still closing when the next check started.
-- `scripts/check --base origin/main`: passed (852 tests) on `2bcb535`, before the test fix and this record. It runs again on the final commit before anything is pushed.
+- `scripts/check --base origin/main`: all checks passed on `c483f96` (853 tests, no check skipped). An earlier run, on `2bcb535`, passed before the fix to the sample tests (852 tests). After `c483f96` only the points from CodeRabbit's review below changed; the check ran again before they were pushed.
 
 ## Reviewers
 
 | Reviewer | Company | Ran? | Findings | What was done about them |
 |---|---|---|---|---|
-| Codex | OpenAI | Not yet: there is no pull request | | |
+| CodeRabbit | CodeRabbit | Yes, on pull request #4 | Three minor: the start command could not leave out `--language`; this record lacked the last check's result; the README counted one decision record too few | All fixed |
+| Codex | OpenAI | No review on the pull request yet | | |
 | Claude | Anthropic | Yes, a fresh Claude that did not write the change | One minor: a line in the decision index hinted at unpublished work | Reworded |
 | Gemini | Google | Not yet: it runs when the owner asks | | |
 
-Only Claude has reviewed so far, and Claude built it. The wait in the sample tests was added after that review.
+Claude built this release, so CodeRabbit is the independent reviewer. The Claude reviewer on GitHub did not run, because its token is not set in this repo.
 
 ## Owner saw it work
 

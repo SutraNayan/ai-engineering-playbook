@@ -48,10 +48,10 @@ Ask these in plain words and confirm the full list with the owner before running
 When the steps are done (a full project: the owner has approved the build plan in step 7; a small tool: the owner has agreed the five answers), run this with the answers filled in:
 
 ```bash
-uv run --no-dev --project "<playbook>" playbook init "<project folder>" --name "<name>" --owner "<owner>" --size <small|full> --language <profile>
+uv run --no-dev --project "<playbook>" playbook init "<project folder>" --name "<name>" --owner "<owner>" --size <small|full>
 ```
 
-Add `--language`, `--product`, `--screens`, `--ai-agent` and `--runs-live` as the answers say. If it refuses, show the owner its message; never empty a folder to make it work.
+Add `--language <profile>` and `--product <profile>` once for each profile that was picked (none is fine), and `--screens`, `--ai-agent` and `--runs-live` as the answers say. If it refuses, show the owner its message; never empty a folder to make it work.
 
 Then:
 
