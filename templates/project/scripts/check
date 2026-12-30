@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Run every check this project has and write the report. Works on macOS bash 3.2 and Linux.
 #
-#   scripts/check            every check, except the slow ones marked nightly
-#   scripts/check --all      the nightly checks too (CI runs this nightly and before releases)
+#   scripts/check            every check, except the slow ones marked weekly
+#   scripts/check --all      the weekly checks too (CI runs this weekly and before releases)
 #   scripts/check --record   also write the results into docs/QUALITY.md
 #   scripts/check --base REF for a pull request: say which lane the change takes, check the
 #                            message of every commit since REF (such as origin/main), and skip
@@ -12,6 +12,7 @@
 # It runs every check, even after one fails, and prints one line per check:
 # PASS, FAIL or SKIP, the question ID from docs/QUALITY.md, and the tool.
 # The report is .check-report/latest.md; each check's output is in .check-report/.
+# With --base, a commit that passed is noted in .check-report/passed (see the end).
 # It exits 1 if any check failed.
 set -u
 
@@ -50,12 +51,24 @@ while [ $# -gt 0 ]; do
   shift
 done
 
+# checked_state: print the commit this copy is on and the commit --base names. Fail if either
+# is unknown or anything is not committed, untracked files included.
+checked_state() {
+  [ -n "$base" ] || return 1
+  head_commit=$(git rev-parse --verify -q "HEAD^{commit}" 2>/dev/null) || return 1
+  base_commit=$(git rev-parse --verify -q "$base^{commit}" 2>/dev/null) || return 1
+  changes=$(git status --porcelain --untracked-files=normal 2>/dev/null) || return 1
+  [ -z "$changes" ] || return 1
+  printf '%s\n%s\n' "$head_commit" "$base_commit"
+}
+
 REPORT=".check-report"
 ROWS="$REPORT/rows.md"
 TAB=$(printf '\t')
 rm -rf "$REPORT"
 mkdir -p "$REPORT"
 : >"$ROWS"
+state=$(checked_state) || state=""
 started=$(date '+%Y-%m-%d %H:%M')
 number=0
 passed=0
@@ -116,6 +129,9 @@ if [ -n "$base" ]; then
   printf '%s\n' "$lane_line"
 fi
 
+# Say so if the checks before each commit and push are off here. It never changes the result.
+scripts/py scripts/playbook_check.py hooks 2>/dev/null || true
+
 # unchanged_workdir WORKDIR: succeed only if --base is given, --all is not, and the checker
 # proved nothing the check covers changed: it exited 0 and printed exactly "skip". Any other
 # answer (a crash, another exit code, other output) means the check runs.
@@ -139,8 +155,9 @@ if [ -f .playbook/checks.tsv ]; then
     line=${line#*"$TAB"}
     workdir=${line%%"$TAB"*}
     cmd=${line#*"$TAB"}
-    if [ "$schedule" = "nightly" ] && [ "$all" -eq 0 ]; then
-      skip "$id" "$tool" nightly
+    # Projects made before 1.3.0 say nightly: it means the same as weekly.
+    if { [ "$schedule" = "weekly" ] || [ "$schedule" = "nightly" ]; } && [ "$all" -eq 0 ]; then
+      skip "$id" "$tool" weekly
     elif [ -n "$workdir" ] && unchanged_workdir "$workdir"; then
       skip "$id" "$tool" "nothing changed in $workdir/"
     else
@@ -156,6 +173,9 @@ fi
 run_step CQ-5 structure "" "scripts/py scripts/playbook_check.py structure"
 run_step EN-7 adapters "" "scripts/py scripts/playbook_check.py adapters"
 run_step SE-6 workflows "" "scripts/py scripts/playbook_check.py workflows"
+run_step RE-7 what-works "" "scripts/py scripts/playbook_check.py what-works"
+# A feature with no tests yet passes, but is named here on every run.
+sed -n 's/^RE-7: no tests yet for: /    &/p' "$REPORT/$log"
 
 # Dependabot's commits cannot carry the Built-with trailer, so one is let off it (its first
 # line is still checked) when GitHub itself vouches for it: in CI, with GH_TOKEN set, GitHub
@@ -232,8 +252,9 @@ else
 fi
 
 if ! command -v gitleaks >/dev/null 2>&1; then
-  printf 'FAIL SE-1 gitleaks (not installed: run scripts/doctor)\n'
-  add_row SE-1 gitleaks FAIL "not installed: run scripts/doctor"
+  missing='not installed: see "Install gitleaks" in docs/setup/README.md'
+  printf 'FAIL SE-1 gitleaks (%s)\n' "$missing"
+  add_row SE-1 gitleaks FAIL "$missing"
 elif [ -e .git ]; then
   run_step SE-1 gitleaks "" "gitleaks git --redact --no-banner ."
 else
@@ -278,5 +299,11 @@ fi
 if [ "$failed" -gt 0 ]; then
   printf 'Some checks failed\n'
   exit 1
+fi
+
+# Note the commit that passed, so scripts/push-check need not check it again. Only when the
+# files checked are exactly that commit's: everything committed, and nothing moved meanwhile.
+if [ -n "$state" ] && [ "$(checked_state)" = "$state" ]; then
+  printf '%s\n' "$state" >"$REPORT/passed"
 fi
 printf 'All checks passed\n'

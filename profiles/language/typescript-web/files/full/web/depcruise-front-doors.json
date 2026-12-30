@@ -1,0 +1,47 @@
+// Feature modules meet only through their front doors (CQ-8). Each folder in src/core/ and
+// src/features/ is a module, and its index.ts is its front door. A file may import another
+// module only through that index.ts, never a file inside it. A module may import its own
+// files. The same feature name in two layers is two modules: a file in
+// src/features/scoring/ imports src/core/scoring/ through src/core/scoring/index.ts.
+//
+// This file sets only CQ-8's rules; .dependency-cruiser.json keeps CQ-6's, so each check
+// reports under its own question. Run it with `depcruise src --config depcruise-front-doors.json`.
+//
+// Confirmed on 2026-12-27 against dependency-cruiser 18.9.0 (tag v18.9.0 of
+// https://github.com/sverweij/dependency-cruiser) and in runs with it:
+// - --config: doc/cli.md ("--config/ --validate"); a .json config is read as JSON5, so these
+//   comments are allowed (src/config-utl/extract-depcruise-config/read-config.mjs);
+// - forbidden rules, from/to path and pathNot, and "group matching" ($1 and $2 in to.pathNot
+//   stand for the brackets in from.path): doc/rules-reference.md;
+// - options.tsPreCompilationDeps: doc/options-reference.md; with it, type-only imports
+//   (import type) count too;
+// - options.doNotFollow and options.tsConfig: doc/options-reference.md.
+{
+  "forbidden": [
+    {
+      "name": "CQ-8 import another module only through its index.ts",
+      "comment": "CQ-8: a file inside a module imports a file inside another module → import it from that module's index.ts (its front door) instead",
+      "severity": "error",
+      "from": { "path": "^src/(core|features)/([^/]+)/" },
+      "to": {
+        "path": "^src/(core|features)/[^/]+/",
+        "pathNot": ["^src/$1/$2/", "^src/(core|features)/[^/]+/index\\.ts$"]
+      }
+    },
+    {
+      "name": "CQ-8 import a module only through its index.ts",
+      "comment": "CQ-8: a file outside the modules imports a file inside a module → import it from that module's index.ts (its front door) instead",
+      "severity": "error",
+      "from": { "path": "^src/", "pathNot": "^src/(core|features)/[^/]+/" },
+      "to": {
+        "path": "^src/(core|features)/[^/]+/",
+        "pathNot": "^src/(core|features)/[^/]+/index\\.ts$"
+      }
+    }
+  ],
+  "options": {
+    "doNotFollow": { "path": "node_modules" },
+    "tsConfig": { "fileName": "tsconfig.json" },
+    "tsPreCompilationDeps": true
+  }
+}

@@ -330,6 +330,161 @@ def test_changelog_names_the_added_guard_rails_under_1_1_0() -> None:
         assert needed in release, needed
 
 
+TEMPLATE_DOCS = ROOT / "templates" / "project" / "docs"
+SHAPE_HEADINGS = (
+    "## Overall shape",
+    "### Split triggers",
+    "### Whose data",
+    "## Feature modules and front doors",
+    "## Outside libraries and adapters",
+    "## Settings and keys",
+)
+
+
+def test_architecture_template_has_shape_sections() -> None:
+    text = (TEMPLATE_DOCS / "03-architecture.md.tmpl").read_text(encoding="utf-8")
+    lines = text.splitlines()
+    for heading in SHAPE_HEADINGS:
+        assert heading in lines, heading
+    shape = text.split("## Overall shape", 1)[1].split("\n## ", 1)[0]
+    header = next(line for line in shape.splitlines() if line.startswith("|"))
+    assert header == (
+        "| | One program | One program of clean modules | Separate services | Other |"
+    )
+    rows = [line.split("|")[1].strip() for line in shape.splitlines() if line.startswith("|")][2:]
+    assert rows == [
+        "Solves which requirements",
+        "Pros",
+        "Cons",
+        "Cost per month",
+        "Effort to change later",
+        "**Recommended**",
+        "**Owner picked, and why** (the owner's words)",
+    ]
+
+
+def test_mental_model_asks_who_might_use_it_later() -> None:
+    text = (TEMPLATE_DOCS / "01-mental-model.md").read_text(encoding="utf-8")
+    assert "## Who might use it later" in text.splitlines()
+
+
+def test_adr_template_has_exit_plan() -> None:
+    text = (TEMPLATE_DOCS / "adr" / "template.md").read_text(encoding="utf-8")
+    assert "## Exit plan" in text.splitlines()
+    assert (ROOT / "docs" / "adr" / "template.md").read_text(encoding="utf-8") == text
+
+
+def test_technology_map_row_is_exit_plan() -> None:
+    for path in (
+        TEMPLATE_DOCS / "05-technology-map.md",
+        TEMPLATE_DOCS / "adr" / "template.md",
+        ROOT / "playbook" / "02-process.md",
+    ):
+        text = path.read_text(encoding="utf-8")
+        assert "Exit plan: how we'd swap it, and roughly what it costs" in text, path
+        assert "How hard to swap out later" not in text, path
+
+
+def test_structure_doc_says_tables_are_checked_by_reviewers_only() -> None:
+    text = (ROOT / "playbook" / "03-structure.md").read_text(encoding="utf-8")
+    assert "No machine checks this" in text
+
+
+def test_shape_rules_are_for_full_projects_only_except_settings() -> None:
+    """Small tools get only "settings in one place" of the new rules."""
+    checklist = CHECKLIST.read_text(encoding="utf-8")
+    section = checklist.split("### Shape and swappable parts", 1)[1].split("\n## ", 1)[0]
+    assert section.strip().splitlines()[0] == "Full projects only, except Settings."
+    structure = (ROOT / "playbook" / "03-structure.md").read_text(encoding="utf-8")
+    note = (
+        '- **Full projects only, except settings.** The points from "Feature modules" to '
+        '"Swap tests" below are for full projects; a small tool takes only '
+        '"Settings in one place".'
+    )
+    lines = structure.splitlines()
+    assert note in lines
+    assert lines[lines.index(note) + 1].startswith("- **Feature modules.**")
+
+
+def test_checklist_asks_about_approved_features() -> None:
+    copies = (
+        CHECKLIST,
+        ROOT / "docs" / "reviews" / "checklist.md",
+        TEMPLATE_DOCS / "reviews" / "checklist.md",
+    )
+    for path in copies:
+        text = path.read_text(encoding="utf-8")
+        claim = "the pull request's description (or, before there is one, the commit messages)"
+        assert claim in text.split("## 1. ", 1)[1].split("\n## ", 1)[0], path
+        section = text.split("## 2. Correctness", 1)[1].split("\n### ", 1)[0]
+        assert (
+            "- Does an approved feature in `docs/what-works.md` behave differently now? If the "
+            "lane line names existing tests that changed, is each change right, or was a test "
+            "weakened to pass?"
+        ) in section, path
+        for trick in ("a second test with the same name", "quotes around it", "an early return"):
+            assert trick in section, (path, trick)
+
+
+def test_record_template_has_the_local_review_line() -> None:
+    text = (TEMPLATE_DOCS / "reviews" / "slice-review-template.md").read_text(encoding="utf-8")
+    reviewers = text.split("## Reviewers", 1)[1].split("\n## ", 1)[0]
+    line = "Local review before the pull request: who, and what was fixed."
+    assert line in reviewers.splitlines()
+
+
+def test_process_doc_goes_from_commit_to_merge_in_seven_steps() -> None:
+    text = (ROOT / "playbook" / "02-process.md").read_text(encoding="utf-8")
+    section = text.split("## From commit to merge", 1)[1].split("\n## ", 1)[0]
+    assert re.findall(r"^(\d)\. \*\*(.+?)\*\*", section, flags=re.MULTILINE) == [
+        ("1", "Branch."),
+        ("2", "Commit."),
+        ("3", "Full check."),
+        ("4", "Local review."),
+        ("5", "Push."),
+        ("6", "Pull request."),
+        ("7", '"Merge".'),
+    ]
+    lanes = text.split("## Change lanes", 1)[1].split("\n## ", 1)[0]
+    rows = {line.split("|")[1].strip(): line for line in lanes.splitlines() if "| **" in line}
+    assert "local review" in rows["**Normal**"] and "local review" in rows["**Careful**"]
+    assert "local review" not in rows["**Quick**"]
+
+
+def test_the_repo_s_own_agents_md_protects_what_works() -> None:
+    """The same two sections as a project gets, naming only files this repo has."""
+    texts = agents_texts()
+    own = texts["AGENTS.md"].split("## Read first", 1)[1].split("\n## Rules", 1)[0]
+    tmpl = texts["AGENTS.md.tmpl"].split("## Protect what works", 1)[1].split("\n## Rules", 1)[0]
+    shared = [line for line in tmpl.splitlines() if line.startswith("- ") and "$" not in line]
+    assert len(shared) == 6
+    for line in (*shared, "1. `docs/what-works.md`: what is approved and must keep working."):
+        assert line in own.splitlines(), line
+    assert (
+        "- In a Claude Code cloud session, open one project at a time, so its checks switch on by "
+        "themselves. In any other cloud session, run `scripts/setup` first."
+    ) in texts["AGENTS.md"].splitlines()
+    for path in re.findall(r"`(docs/[^`]+)`", own):
+        assert (ROOT / path).exists(), path
+
+
+def test_both_agents_files_say_how_to_push_without_the_wait() -> None:
+    line = (
+        "- A push runs the full check first and prints nothing until it ends, which can take "
+        "minutes. To see it work, commit, run `scripts/check --base origin/main`, then push: a "
+        "commit that passed is not checked again, unless `origin/main` has moved since."
+    )
+    for name, text in agents_texts().items():
+        assert line in text.splitlines(), name
+
+
+def test_setup_guides_say_a_push_is_quiet_while_the_check_runs() -> None:
+    for path in (TEMPLATE_DOCS / "setup" / "README.md.tmpl", ROOT / "docs/setup/README.md"):
+        text = path.read_text(encoding="utf-8")
+        assert "prints nothing until the check ends" in text, path
+        assert "before every push" not in text, "pushing a tag runs no check"
+
+
 # --- The technology comes from the project's needs (ADR-0019) ---
 
 
@@ -341,9 +496,7 @@ def test_a_missing_profile_never_decides_the_technology() -> None:
     assert "When no profile fits, nothing stops" in step
     for place in ("checks.tsv", ".pre-commit-config.yaml", "setup.txt", "ci.yml", "guard_rails"):
         assert place in step, place
-    template = (ROOT / "templates" / "project" / "docs" / "05-technology-map.md").read_text(
-        encoding="utf-8"
-    )
+    template = (TEMPLATE_DOCS / "05-technology-map.md").read_text(encoding="utf-8")
     assert "never counts for or against an option" in template
     for path in (
         ROOT / "skills" / "start-a-project" / "SKILL.md",

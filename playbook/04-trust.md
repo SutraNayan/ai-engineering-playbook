@@ -8,7 +8,7 @@ GitHub Free doesn't offer branch protection on private repos, so the rules are e
 
 1. AI agents never push to `main`; every change goes through a pull request (a rule in every `AGENTS.md`, and a pre-push hook that refuses a push to `main`).
 2. Failing checks show on the pull request.
-3. A merge helper (script and skill) merges only when every check has passed. AI agents merge only through it, and only after the owner says "merge" in the conversation. The review record notes the owner's sign-off.
+3. A merge helper (script and skill) merges only when every check has passed. AI agents merge only through it, and only after the owner says "merge" in the conversation. The one exception is a backup merge, when GitHub has no minutes and the owner says "backup merge" ([ADR-0018](../docs/adr/ADR-0018-local-first-and-protect-what-works.md)). The review record notes the owner's sign-off.
 4. CI runs again on `main` after every merge and opens an issue if anything fails.
 5. Pre-commit hooks catch most problems before a change leaves the machine.
 

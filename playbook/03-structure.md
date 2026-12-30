@@ -27,6 +27,7 @@ The table below is generated from `playbook/fixed-places.toml`. Do not edit it b
 | `docs/design/design-system.md` | The project's colours, fonts, spacing and component styles | full only | screens |
 | `docs/setup/README.md` | The from-zero setup guide | small and full | always |
 | `docs/QUALITY.md` | The trust statement and the latest check results | small and full | always |
+| `docs/what-works.md` | Each feature the owner has approved, and the tests that protect it | small and full | always |
 | `docs/glossary.md` | Each project word with its one meaning | full only | always |
 | `docs/backlog.md` | Ideas waiting for a slice | full only | always |
 | `docs/security/threat-model.md` | What's sensitive and what protects it | full only | always |
@@ -43,6 +44,15 @@ The table below is generated from `playbook/fixed-places.toml`. Do not edit it b
 - The tree is decided in step 3 and written into the "where things live" table; Slice 0 creates it.
 - Full projects use the layers: **core** (business rules, plain code), **actions** (what the app does), **adapters** (outside services, databases, data sources, each behind an interface), **API** (the contract), **UI** (pages, components, styles). Small tools keep their rules in their own module with no framework imports.
 - Dependencies point inward; a boundary check enforces it.
+- **Full projects only, except settings.** The points from "Feature modules" to "Swap tests" below are for full projects; a small tool takes only "Settings in one place".
+- **Feature modules.** Inside `core/` and `actions/` (on the web, `core/` and `features/`), the code is grouped into one folder per feature, with the same name in every layer. Each layer's folder is its own module with its own front door, even for the same feature name: `actions/scoring` uses `core/scoring` only through its front door. These rules start once there are two feature modules, whatever the overall shape.
+- **Front doors.** Each module has a front door: Python's `__init__.py`, TypeScript's `index.ts`. Another module imports only from that front door, never from a file inside. A boundary check enforces it.
+- **Database tables.** A module never reads another module's database tables; it asks the owning module through its front door. No machine checks this: reviewers do.
+- **Outside libraries.** An outside library is any package that isn't part of the language's own standard library. The core imports only the standard library (in TypeScript, no `node:` built-ins either) and a short list of approved helpers, empty by default, each approved by the owner and recorded. Other outside libraries are imported only in `adapters/`, in the API layer (the web framework's edge), and, for the web interface, from an approved list of screen libraries. A boundary check fails on an import anywhere else, including a package nobody has listed. The standard library's helpers (`json`, `datetime`, `dataclasses`) are never wrapped. A database, file store or network service reached through the standard library or a global (`sqlite3`, `urllib`, `socket`, `fetch`, `localStorage`, `open`) is still an outside service and goes in an adapter; no machine sees that, reviewers do.
+- **What the check can't see.** An import worked out while the program runs (`importlib.import_module`, `await import(name)`) can't be seen by these checks; reviewers look for it.
+- **Data shapes.** The core defines its own data shapes in plain code. An adapter translates between the outside world's shape (a database row, a file line, a service's answer) and the core's. A database model or a web framework's request never reaches the core.
+- **Settings in one place.** One settings adapter reads environment variables and settings files, checks them at start-up and hands plain values on. Nothing else reads environment variables. Keys stay out of the code and are named in one list in the setup guide. Small tools keep their settings in one module.
+- **Swap tests.** Each adapter folder has a stand-in and a set of swap tests that any version of that adapter must pass. The settings adapter and the API layer are exempt. The tests run against the stand-in on every check, and against the real service in a separate group, weekly or by hand.
 - The UI's view of the data is generated from the API contract, so a contract change breaks the build loudly, not the screen silently.
 - One feature name in every layer; tests mirror the tree.
 - A structure check fails when a file lands in a folder the map doesn't list.

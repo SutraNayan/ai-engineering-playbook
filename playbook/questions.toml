@@ -64,6 +64,24 @@ answered_by = "kit"
 evidence = "The commit-msg hook rejects a message without the right form, and `git log` shows the trailer on each commit, except Dependabot's own commits, which GitHub verifies."
 
 [[question]]
+id = "CQ-8"
+group = "code-quality"
+text = "Feature modules meet only through their front doors"
+min_size = "full"
+applies_when = "always"
+answered_by = "profile"
+evidence = "The boundary check fails when a module imports a file inside another feature module."
+
+[[question]]
+id = "CQ-9"
+group = "code-quality"
+text = "Outside libraries are imported only in their adapter"
+min_size = "full"
+applies_when = "always"
+answered_by = "profile"
+evidence = "The boundary check fails on a planted outside import in the core or a feature module, including a package nobody listed."
+
+[[question]]
 id = "RE-1"
 group = "reliability"
 text = "Tests are written first, from requirement IDs"
@@ -107,6 +125,24 @@ min_size = "full"
 applies_when = "always"
 answered_by = "review"
 evidence = "The review record for each slice names the failure cases tested and where those tests are."
+
+[[question]]
+id = "RE-6"
+group = "reliability"
+text = "Each adapter has a stand-in and swap tests run against both"
+min_size = "full"
+applies_when = "always"
+answered_by = "profile"
+evidence = "The check command fails when an adapter has no stand-in or no swap tests, and the live swap tests are a separate group run weekly or by hand."
+
+[[question]]
+id = "RE-7"
+group = "reliability"
+text = "Every approved feature is listed with the tests that protect it, and those tests exist"
+min_size = "small"
+applies_when = "always"
+answered_by = "kit"
+evidence = "`docs/what-works.md` lists each approved feature, and the check command fails when a test it names is missing or empty."
 
 [[question]]
 id = "SE-1"
@@ -162,6 +198,15 @@ min_size = "full"
 applies_when = "always"
 answered_by = "kit"
 evidence = "Every step in the CI files names an exact version or commit, and a check fails on one that does not."
+
+[[question]]
+id = "SE-7"
+group = "security"
+text = "Settings and keys are read in one place"
+min_size = "small"
+applies_when = "always"
+answered_by = "profile"
+evidence = "The check fails on a planted environment read outside the settings module."
 
 [[question]]
 id = "PE-1"
@@ -263,11 +308,11 @@ document = "docs/operations.md"
 [[question]]
 id = "EN-1"
 group = "enforcement"
-text = "Checks run before every commit"
+text = "Checks run before every commit and every push"
 min_size = "small"
 applies_when = "always"
 answered_by = "kit"
-evidence = "The pre-commit hook is installed and blocks a commit while a check fails."
+evidence = "The pre-commit hook blocks a commit while a quick check fails, and the pre-push hook blocks a push while any check fails."
 
 [[question]]
 id = "EN-2"
@@ -361,3 +406,13 @@ applies_when = "always"
 answered_by = "document"
 evidence = "`docs/learn/README.md` explains the whole system in plain words, from top to bottom."
 document = "docs/learn/README.md"
+
+[[question]]
+id = "EX-5"
+group = "explainability"
+text = "The overall shape was chosen with a decision table, and its split triggers are written down"
+min_size = "full"
+applies_when = "always"
+answered_by = "document"
+evidence = "`docs/03-architecture.md` has an \"Overall shape\" section that links its decision record and lists the split triggers."
+document = "docs/03-architecture.md"

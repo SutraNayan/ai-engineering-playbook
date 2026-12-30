@@ -16,7 +16,7 @@ Moving up a size is allowed at any time and recorded. The size is decided in ste
 
 ## Step 1: Mental model
 
-Who has the problem, what goes wrong, what "solved" looks like; who touches it, and through what (this decides whether step 4 runs); the size.
+Who has the problem, what goes wrong, what "solved" looks like; who touches it, and through what (this decides whether step 4 runs); who might use it later, and when; the size.
 
 Written in `docs/01-mental-model.md`.
 
@@ -40,12 +40,33 @@ Written in `docs/02-requirements.md`.
 
 ## Step 3: Architecture
 
-Parts and connections; the code layers, the one-way rule, the contracts, and the code tree with its "where things live" table; the threat model.
+Overall shape; parts and connections; the code layers, the one-way rule, the contracts, and the code tree with its "where things live" table; the threat model.
+
+### Overall shape
+
+The shape is chosen on purpose, before "Parts and connections". The owner picks from a decision table, in the same format as step 5's, with these options:
+
+- **One program:** one thing to run, one thing to deploy.
+- **One program of clean modules:** one thing to run, with the code split into feature modules that meet only through their front doors, so a module can later become its own service.
+- **Separate services:** several programs that talk over a network.
+- **Other,** when a requirement calls for it, such as small functions a hosting platform runs on demand, or a job run on a schedule.
+
+The default recommendation is **one program of clean modules**, unless a requirement from step 2 needs something else: it is as easy to run as one program, and keeps the way open to split later.
+
+The section also lists the **split triggers**: the events that would make us change the shape, such as a second program starting to use it. A later change of shape gets its own decision record. If step 1 says other people may use it later, this step also says whether the core records **whose data** each thing is from the start, because adding that once data is mixed is costly. The choice is a decision record, linked from `docs/03-architecture.md`.
+
+### Swap tests and settings
+
+- Each adapter has one shared set of swap tests. They run against a stand-in (an in-memory fake) on every check, and against the real service in a separate group, weekly or by hand.
+- Settings and keys are read in one place, a settings adapter. Nothing else reads environment variables.
+
+The full rules are in [Structure](03-structure.md).
 
 Written in `docs/03-architecture.md` and `docs/security/threat-model.md`.
 
 ### Owner checklist
 
+- [ ] You picked the overall shape from its decision table, and the split triggers are right.
 - [ ] The parts and how they connect make sense to you.
 - [ ] The code tree and its "where things live" table are approved.
 - [ ] The threat model names what is sensitive and what protects it.
@@ -93,11 +114,13 @@ What fills each part, why it won, what lost, and the cost.
 4. Prove each check: it must fail on a mistake planted on purpose.
 5. A question that no tool answers stays a gap, with its reason.
 
+One limit today: the checker reads tests in Python, TypeScript and JavaScript only. In another language it can't protect an approved feature yet (RE-7), so add that language to `scripts/playbook_check.py` first (a careful change; put it back after an upgrade). Tell the owner so once they have chosen: it is work for the first slice, not a point against the option.
+
 When a second project uses the same technology, these checks can become a profile here.
 
 Written in `docs/05-technology-map.md`.
 
-Every technology choice is shown to the owner as a decision table before they pick. The table is stored in its decision record and linked from the technology map:
+The owner sees a decision table for every technology choice before picking. The table is stored in its decision record and linked from the technology map:
 
 | | Option A | Option B | Option C | Without it (build it ourselves or skip) |
 |---|---|---|---|---|
@@ -106,7 +129,7 @@ Every technology choice is shown to the owner as a decision table before they pi
 | Cons | | | | |
 | Cost per month | | | | |
 | Setup and learning effort | | | | |
-| How hard to swap out later | | | | |
+| Exit plan: how we'd swap it, and roughly what it costs | | | | |
 | Who publishes it, how mature | | | | |
 | Risks | | | | |
 | **Recommended** | | | | |
@@ -151,8 +174,8 @@ Every change goes in one of three lanes. The project's checker decides which, fr
 | Lane | What it is | What it needs |
 |---|---|---|
 | **Quick** | A small fix, wording, styling or a setting: 50 lines or fewer, tests not counted | The fast checks. A bug fix gets one test proving it stays fixed. No review, no record |
-| **Normal** | A new feature, a change to the core rules, or more than 50 lines | All checks, tests, a short plan with the owner, one reviewer and a short review record |
-| **Careful** | Anything on the careful list: money, private data, deleting data, logins, messages, the AI's own instructions, fair housing wording, paid services, hosting, the guard rails, a new package | All checks, a step-by-step plan with the owner, a reviewer and a full review record |
+| **Normal** | A new feature, a change to the core rules, or more than 50 lines | All checks, tests, a short plan with the owner, a local review, one reviewer and a short review record |
+| **Careful** | Anything on the careful list: money, private data, deleting data, logins, messages, the AI's own instructions, fair housing wording, paid services, hosting, the guard rails, a new package | All checks, a step-by-step plan with the owner, a local review, a reviewer and a full review record |
 
 - Careful always wins, whatever the size. An AI tool may move a change up a lane, and must say why. It never moves one down. The owner may say "quick" to move a normal change down, never a careful one.
 - Quick changes in one area add up. Past 150 lines since that area's last review, the next change there is normal.
@@ -161,6 +184,18 @@ Every change goes in one of three lanes. The project's checker decides which, fr
 - Any merged change can be undone in one step, with `git revert -m 1 <merge commit>`, on a branch, then the usual pull request.
 
 The reasons are in `docs/adr/ADR-0016-change-lanes.md`.
+
+## From commit to merge
+
+1. **Branch.** One for each change, never `main`.
+2. **Commit.** The quick checks run by themselves: secrets, the commit message and the project's quick checks.
+3. **Full check.** When the work is finished, run `scripts/check --base origin/main`. It must end with "All checks passed".
+4. **Local review.** For a normal or careful change, an AI that did not build it reviews the branch with the `review` skill, from another company when one is installed. The builder fixes what is real, commits, and runs the full check again.
+5. **Push.** The full check runs by itself and stops the push if it fails. A commit that passed step 3 is not checked again, unless `main` has moved.
+6. **Pull request.** Opened only now, because GitHub runs the full check on every push to it. Its reviewers read it there.
+7. **"Merge".** The owner says it, and `scripts/merge` merges only if every check on GitHub has passed. GitHub then checks `main` again. When GitHub has no minutes, the owner can say "backup merge" instead ([merge skill](../skills/merge/SKILL.md), section 6).
+
+The slow checks run weekly and on release tags.
 
 ## Definition of done
 

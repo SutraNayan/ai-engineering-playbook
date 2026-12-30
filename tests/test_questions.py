@@ -32,7 +32,7 @@ def load_text(tmp_path: Path, text: str) -> list[questions.Question]:
 def test_ids_unique_and_prefixed_by_group() -> None:
     loaded = questions.load_questions(CATALOGUE)
     ids = [q.id for q in loaded]
-    assert len(ids) == len(set(ids)) == 39
+    assert len(ids) == len(set(ids)) == 45
     assert {q.group for q in loaded} == set(questions.GROUPS)
     for q in loaded:
         assert questions.PREFIXES[q.id.split("-")[0]] == q.group
@@ -41,7 +41,7 @@ def test_ids_unique_and_prefixed_by_group() -> None:
 def test_document_questions_name_a_fixed_place() -> None:
     loaded = questions.load_questions(CATALOGUE)
     documents = [q for q in loaded if q.answered_by == "document"]
-    assert len(documents) == 11
+    assert len(documents) == 12
     places = {
         p.path for p in fixed_places.load_fixed_places(ROOT / "playbook" / "fixed-places.toml")
     }
@@ -51,7 +51,7 @@ def test_document_questions_name_a_fixed_place() -> None:
 def test_small_set_is_exactly() -> None:
     loaded = questions.load_questions(CATALOGUE)
     small = {q.id for q in loaded if q.min_size == "small"}
-    assert small == {"CQ-1", "CQ-3", "RE-2", "SE-1", "EN-1", "EN-2", "EN-7", "EX-1"}
+    assert small == {"CQ-1", "CQ-3", "RE-2", "RE-7", "SE-1", "SE-7", "EN-1", "EN-2", "EN-7", "EX-1"}
 
 
 def test_good_entry_loads(tmp_path: Path) -> None:
@@ -97,3 +97,75 @@ def test_render_has_one_table_per_group() -> None:
 def test_01_questions_block_is_current() -> None:
     renderers = generated.BLOCKS[DOC]
     assert generated.stale_blocks(ROOT / DOC, renderers) == []
+
+
+def test_ex5_loads_with_its_document() -> None:
+    by_id = {q.id: q for q in questions.load_questions(CATALOGUE)}
+    q = by_id["EX-5"]
+    assert (q.group, q.min_size, q.applies_when) == ("explainability", "full", "always")
+    assert (q.answered_by, q.document) == ("document", "docs/03-architecture.md")
+    assert q.text == (
+        "The overall shape was chosen with a decision table, "
+        "and its split triggers are written down"
+    )
+    assert q.evidence == (
+        '`docs/03-architecture.md` has an "Overall shape" section that links its decision '
+        "record and lists the split triggers."
+    )
+
+
+SHAPE_QUESTIONS = {
+    "CQ-8": (
+        "code-quality",
+        "full",
+        "Feature modules meet only through their front doors",
+        "The boundary check fails when a module imports a file inside another feature module.",
+    ),
+    "CQ-9": (
+        "code-quality",
+        "full",
+        "Outside libraries are imported only in their adapter",
+        "The boundary check fails on a planted outside import in the core or a feature module, "
+        "including a package nobody listed.",
+    ),
+    "RE-6": (
+        "reliability",
+        "full",
+        "Each adapter has a stand-in and swap tests run against both",
+        "The check command fails when an adapter has no stand-in or no swap tests, and the live "
+        "swap tests are a separate group run weekly or by hand.",
+    ),
+    "SE-7": (
+        "security",
+        "small",
+        "Settings and keys are read in one place",
+        "The check fails on a planted environment read outside the settings module.",
+    ),
+}
+
+
+@pytest.mark.parametrize("qid", sorted(SHAPE_QUESTIONS))
+def test_shape_questions_load_as_profile_questions(qid: str) -> None:
+    by_id = {q.id: q for q in questions.load_questions(CATALOGUE)}
+    q = by_id[qid]
+    group, size, text, evidence = SHAPE_QUESTIONS[qid]
+    assert (q.group, q.min_size, q.applies_when, q.answered_by) == (
+        group,
+        size,
+        "always",
+        "profile",
+    )
+    assert (q.text, q.evidence) == (text, evidence)
+
+
+def test_re7_is_the_kits_question_for_every_project() -> None:
+    q = {q.id: q for q in questions.load_questions(CATALOGUE)}["RE-7"]
+    assert (q.group, q.min_size, q.applies_when) == ("reliability", "small", "always")
+    assert q.answered_by == "kit"
+    assert q.text == (
+        "Every approved feature is listed with the tests that protect it, and those tests exist"
+    )
+    assert q.evidence == (
+        "`docs/what-works.md` lists each approved feature, and the check command fails when a "
+        "test it names is missing or empty."
+    )

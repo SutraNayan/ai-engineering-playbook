@@ -12,7 +12,7 @@ import pytest
 
 from playbook_tools import generated, init
 from test_init import TEMPLATES, confirm_lanes, options
-from test_lane import Repo, lanes_map, make_repo
+from test_lane import Repo, lanes_map, load_checker, make_repo
 
 ROOT = generated.find_root()
 SCRIPT = TEMPLATES / "scripts" / "playbook_check.py"
@@ -267,7 +267,7 @@ Result: 2 passed, 1 failed, 2 skipped
 |---|---|---|---|
 | CQ-1 | fake-CQ-1 | PASS | [log](CQ-1-1.log) |
 | CQ-1 | other\\|tool | FAIL | [log](CQ-1-2.log) |
-| RE-3 | fake-RE-3 | SKIP | nightly |
+| RE-3 | fake-RE-3 | SKIP | weekly |
 | SE-1 | gitleaks | PASS | [log](SE-1-4.log) |
 | CQ-7 | commit-msg | SKIP | no commits yet |
 """
@@ -1073,3 +1073,219 @@ def test_own_check_fails_when_a_test_ends_the_run_early(tmp_path: Path) -> None:
     # Finding Minor A (R41): the count is asked for without colour codes.
     calls = (tmp_path / "uv-calls.txt").read_text(encoding="utf-8").splitlines()
     assert "run pytest --collect-only -q --color=no --no-cov" in calls
+
+
+def make_adapters(root: Path, *files: str) -> tuple[Path, Path]:
+    """An adapters and a swap-tests folder holding `files` (paths under `root`)."""
+    for name in files:
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("", encoding="utf-8")
+    return root / "adapters", root / "tests"
+
+
+def swap_problems(root: Path, kind: str, *files: str) -> list[str]:
+    adapters, tests = make_adapters(root, *files)
+    found = load_checker().swap_test_problems(adapters, tests, kind)
+    return [line.replace(f"{tests.as_posix()}/", "tests/") for line in found]
+
+
+def test_swap_tests_pass_with_fake_and_test(tmp_path: Path) -> None:
+    found = swap_problems(
+        tmp_path,
+        "python",
+        "adapters/__init__.py",
+        "adapters/README.md",
+        "adapters/maps/__init__.py",
+        "adapters/maps/fake.py",
+        "tests/test_maps.py",
+    )
+    assert found == []
+
+
+def test_swap_tests_name_missing_fake(tmp_path: Path) -> None:
+    found = swap_problems(tmp_path, "python", "adapters/maps/real.py", "tests/test_maps.py")
+    assert found == [f"RE-6: adapter maps has no stand-in {ARROW} add adapters/maps/fake.py"]
+
+
+def test_swap_tests_name_missing_test(tmp_path: Path) -> None:
+    found = swap_problems(tmp_path, "python", "adapters/maps/fake.py", "adapters/mail/fake.py")
+    assert found == [
+        f"RE-6: adapter mail has no swap tests {ARROW} add tests/test_mail.py",
+        f"RE-6: adapter maps has no swap tests {ARROW} add tests/test_maps.py",
+    ]
+
+
+def test_swap_tests_ignore_pycache_hidden_and_settings(tmp_path: Path) -> None:
+    found = swap_problems(
+        tmp_path,
+        "python",
+        "adapters/__pycache__/x.pyc",
+        "adapters/.cache/x",
+        "adapters/_shared/x.py",
+        "adapters/.DS_Store",
+        "adapters/settings/env.py",
+    )
+    assert found == []
+
+
+def test_swap_tests_reject_loose_module(tmp_path: Path) -> None:
+    found = swap_problems(tmp_path, "python", "adapters/maps.py")
+    assert found == [
+        f"RE-6: adapters/maps.py is not in its own folder {ARROW} "
+        "put each adapter in its own folder, with its stand-in"
+    ]
+
+
+def test_swap_tests_typescript_names(tmp_path: Path) -> None:
+    files = ("adapters/index.ts", "adapters/maps/fake.ts", "tests/maps.test.ts")
+    assert swap_problems(tmp_path / "good", "typescript", *files) == []
+    wrong = ("adapters/maps/fake.py", "tests/test_maps.py")
+    assert swap_problems(tmp_path / "bad", "typescript", *wrong) == [
+        f"RE-6: adapter maps has no stand-in {ARROW} add adapters/maps/fake.ts",
+        f"RE-6: adapter maps has no swap tests {ARROW} add tests/maps.test.ts",
+    ]
+
+
+def test_swap_tests_missing_adapters_folder_passes(tmp_path: Path) -> None:
+    assert swap_problems(tmp_path, "python") == []
+
+
+def test_swap_tests_fail_when_the_adapters_parent_is_missing(tmp_path: Path) -> None:
+    # A wrong --adapters path, such as another project's package name copied into
+    # checks.tsv, must not pass as "no adapters yet".
+    adapters = tmp_path / "otherpkg" / "adapters"
+    found = load_checker().swap_test_problems(adapters, tmp_path / "tests", "python")
+    assert found == [
+        f"RE-6: {adapters.parent.as_posix()} does not exist, so the adapters folder path is "
+        f"wrong {ARROW} check the --adapters path in .playbook/checks.tsv"
+    ]
+
+
+def test_swap_tests_skip_leftover_folders(tmp_path: Path) -> None:
+    # A folder left behind with only compiled files or hidden entries is not an adapter.
+    found = swap_problems(
+        tmp_path,
+        "python",
+        "adapters/old/__pycache__/live.cpython-313.pyc",
+        "adapters/gone/.DS_Store",
+        "adapters/both/__pycache__/x.pyc",
+        "adapters/both/.hidden/x",
+    )
+    assert found == []
+    # One real file makes it an adapter again.
+    found = swap_problems(tmp_path, "python", "adapters/old/live.py")
+    assert found == [
+        f"RE-6: adapter old has no stand-in {ARROW} add adapters/old/fake.py",
+        f"RE-6: adapter old has no swap tests {ARROW} add tests/test_old.py",
+    ]
+
+
+def test_swap_tests_cli_exit_codes(tmp_path: Path) -> None:
+    def swap(kind: str) -> subprocess.CompletedProcess[str]:
+        args = ("--adapters", "adapters", "--tests", "tests/swap", "--kind", kind)
+        return subprocess.run(  # noqa: S603
+            [sys.executable, "-B", str(SCRIPT), "swap-tests", *args],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    passed = "RE-6: every adapter has its stand-in and swap tests\n"
+    empty = swap("python")
+    assert (empty.returncode, empty.stdout) == (0, passed), empty.stderr
+    make_adapters(tmp_path, "adapters/maps/real.py")
+    failed = swap("python")
+    assert failed.returncode == 1, failed.stderr
+    assert failed.stdout.splitlines() == [
+        f"RE-6: adapter maps has no stand-in {ARROW} add adapters/maps/fake.py",
+        f"RE-6: adapter maps has no swap tests {ARROW} add tests/swap/test_maps.py",
+    ]
+    make_adapters(tmp_path, "adapters/maps/fake.py", "tests/swap/test_maps.py")
+    fixed = swap("python")
+    assert (fixed.returncode, fixed.stdout) == (0, passed), fixed.stderr
+    wrong_path = subprocess.run(  # noqa: S603
+        [sys.executable, "-B", str(SCRIPT), "swap-tests", "--adapters", "nopkg/adapters"]
+        + ["--tests", "tests/swap", "--kind", "python"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert wrong_path.returncode == 1, wrong_path.stderr
+    assert wrong_path.stdout.startswith("RE-6: nopkg does not exist"), wrong_path.stdout
+    wrong = swap("ruby")
+    assert wrong.returncode == 2
+    assert "invalid choice" in wrong.stderr
+
+
+# --- hooks: are the automatic checks on in this copy? ---
+
+HOOKS_OFF = (
+    "Note: the automatic checks are off in this copy of the project. "
+    "Switch them on with scripts/setup.\n"
+)
+
+
+def hooks_check(root: Path, **extra: str) -> tuple[int, str]:
+    env = {k: v for k, v in os.environ.items() if k not in ("CI", "PLAYBOOK_SETUP_CI")}
+    done = subprocess.run(  # noqa: S603
+        [sys.executable, "-B", str(SCRIPT), "--root", str(root), "hooks"],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**env, **extra},
+    )
+    assert done.stderr == ""
+    return done.returncode, done.stdout
+
+
+def put_hooks(folder: Path, mode: int = 0o755) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in ("pre-commit", "commit-msg", "pre-push"):
+        (folder / name).write_text("#!/bin/sh\n", encoding="utf-8")
+        (folder / name).chmod(mode)
+
+
+def git_init(folder: Path) -> Path:
+    subprocess.run(["git", "init", "-q", str(folder)], check=True)  # noqa: S603, S607
+    return folder
+
+
+@pytest.mark.parametrize("missing", ["pre-commit", "commit-msg", "pre-push"])
+def test_hooks_says_when_any_hook_is_missing(tmp_path: Path, missing: str) -> None:
+    repo = git_init(tmp_path / "repo")
+    assert hooks_check(repo) == (1, HOOKS_OFF)
+    put_hooks(repo / ".git" / "hooks")
+    assert hooks_check(repo) == (0, "")
+    (repo / ".git" / "hooks" / missing).unlink()
+    assert hooks_check(repo) == (1, HOOKS_OFF)
+
+
+def test_hooks_counts_only_hooks_git_would_run(tmp_path: Path) -> None:
+    repo = git_init(tmp_path / "repo")
+    put_hooks(repo / ".git" / "hooks", mode=0o644)
+    assert hooks_check(repo) == (1, HOOKS_OFF)
+
+
+def test_hooks_is_quiet_outside_git_and_in_ci(tmp_path: Path) -> None:
+    (tmp_path / "plain").mkdir()
+    assert hooks_check(tmp_path / "plain") == (0, "")
+    repo = git_init(tmp_path / "repo")
+    assert hooks_check(repo, CI="true") == (0, "")
+    assert hooks_check(repo, PLAYBOOK_SETUP_CI="1") == (0, "")
+
+
+@pytest.mark.parametrize("absolute", [True, False])
+def test_hooks_looks_where_core_hookspath_points(tmp_path: Path, absolute: bool) -> None:
+    repo = git_init(tmp_path / "repo")
+    put_hooks(repo / ".git" / "hooks")
+    value = str(tmp_path / "shared hooks") if absolute else "my hooks"
+    subprocess.run(  # noqa: S603
+        ["git", "-C", str(repo), "config", "core.hooksPath", value],  # noqa: S607
+        check=True,
+    )
+    assert hooks_check(repo) == (1, HOOKS_OFF)
+    put_hooks(repo / value)
+    assert hooks_check(repo) == (0, "")

@@ -25,6 +25,8 @@ The table below is generated from `playbook/questions.toml`. Do not edit it by h
 | CQ-5 | Files sit where the map says | always | kit | The structure check in the check command fails when a file sits outside the places the map lists. |
 | CQ-6 | The core imports nothing from outer layers | always | profile | A boundary check in the check command fails when core code imports from an outer layer. |
 | CQ-7 | Commit messages follow Conventional Commits with a `Built-with` trailer | always | kit | The commit-msg hook rejects a message without the right form, and `git log` shows the trailer on each commit, except Dependabot's own commits, which GitHub verifies. |
+| CQ-8 | Feature modules meet only through their front doors | always | profile | The boundary check fails when a module imports a file inside another feature module. |
+| CQ-9 | Outside libraries are imported only in their adapter | always | profile | The boundary check fails on a planted outside import in the core or a feature module, including a package nobody listed. |
 
 ### reliability
 
@@ -35,6 +37,8 @@ The table below is generated from `playbook/questions.toml`. Do not edit it by h
 | RE-3 | Mutation testing proves the tests catch bugs | always | profile | The latest mutation run in the check results shows its score against the pass mark. |
 | RE-4 | End-to-end tests click through the approved journeys | screens | profile | The end-to-end run in the check results lists each approved journey as passed. |
 | RE-5 | Failure cases are tested | always | review | The review record for each slice names the failure cases tested and where those tests are. |
+| RE-6 | Each adapter has a stand-in and swap tests run against both | always | profile | The check command fails when an adapter has no stand-in or no swap tests, and the live swap tests are a separate group run weekly or by hand. |
+| RE-7 **S** | Every approved feature is listed with the tests that protect it, and those tests exist | always | kit | `docs/what-works.md` lists each approved feature, and the check command fails when a test it names is missing or empty. |
 
 ### security
 
@@ -46,6 +50,7 @@ The table below is generated from `playbook/questions.toml`. Do not edit it by h
 | SE-4 | Every dependency is vetted before it's added | always | review | The review record for each new dependency says who made it, why it was chosen and what it was checked for. |
 | SE-5 | Threat model | always | document `docs/security/threat-model.md` | `docs/security/threat-model.md` names what is sensitive and what protects it. |
 | SE-6 | CI steps pinned to exact versions | always | kit | Every step in the CI files names an exact version or commit, and a check fails on one that does not. |
+| SE-7 **S** | Settings and keys are read in one place | always | profile | The check fails on a planted environment read outside the settings module. |
 
 ### performance
 
@@ -91,7 +96,7 @@ The table below is generated from `playbook/questions.toml`. Do not edit it by h
 
 | ID | Question | Applies when | How it's answered | Evidence |
 |---|---|---|---|---|
-| EN-1 **S** | Checks run before every commit | always | kit | The pre-commit hook is installed and blocks a commit while a check fails. |
+| EN-1 **S** | Checks run before every commit and every push | always | kit | The pre-commit hook blocks a commit while a quick check fails, and the pre-push hook blocks a push while any check fails. |
 | EN-2 **S** | Checks run in CI | always | kit | The CI workflow runs the check command on every pull request, and its latest run is visible on the repo. |
 | EN-3 | AI agents never push to `main` | always | kit | A pre-push hook refuses a push to `main`, `AGENTS.md` forbids it, and `main` takes changes only through the merge helper; where GitHub allows branch protection, it blocks pushes too. |
 | EN-4 | Merges only through the helper that refuses failing checks | always | kit | The merge helper script refuses to merge while checks are failing, pending or missing. |
@@ -107,4 +112,5 @@ The table below is generated from `playbook/questions.toml`. Do not edit it by h
 | EX-2 | A "where things live" map | always | document `docs/03-architecture.md` | `docs/03-architecture.md` has a table saying where each kind of thing lives. |
 | EX-3 | Decision records | always | document `docs/adr/README.md` | `docs/adr/README.md` lists every decision record with its status. |
 | EX-4 | A top-to-bottom explainer | always | document `docs/learn/README.md` | `docs/learn/README.md` explains the whole system in plain words, from top to bottom. |
+| EX-5 | The overall shape was chosen with a decision table, and its split triggers are written down | always | document `docs/03-architecture.md` | `docs/03-architecture.md` has an "Overall shape" section that links its decision record and lists the split triggers. |
 <!-- /generated:questions -->

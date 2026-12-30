@@ -29,6 +29,7 @@ Option 1.
 - The first slice of a project with a new technology is bigger, because its checks are set up there.
 - Until they are, `docs/QUALITY.md` shows the open questions as gaps.
 - New packages are found by themselves in Python and JavaScript projects. For another technology, the project lists its package files as guard rails.
+- **Limit:** the checker reads tests in Python, TypeScript and JavaScript only. In another language RE-7 can't protect an approved feature until the checker learns it.
 - The web-app profile still builds and serves its screens with Vite, and its summary now says so in its first line.
 
 ## Revisit if

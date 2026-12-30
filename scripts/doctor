@@ -50,9 +50,14 @@ for tool in claude codex gemini gh uv node gitleaks; do
       version="version unknown"
     fi
     printf '%s: installed, %s, %s\n' "$tool" "$version" "$(sign_in "$tool")"
+  elif [ "$tool" = gitleaks ]; then
+    printf 'gitleaks: missing (see "Install gitleaks" in docs/setup/README.md)\n'
   else
     printf '%s: missing\n' "$tool"
   fi
 done
 printf 'python: %s (scripts/py)\n' "$(scripts/py --version </dev/null 2>&1 | first_line)"
+
+# Say so if the checks before each commit and push are off in this copy of the project.
+scripts/py scripts/playbook_check.py hooks 2>/dev/null || true
 exit 0

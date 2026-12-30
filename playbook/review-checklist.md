@@ -6,13 +6,26 @@ Skip anything the automatic checks already catch, such as formatting, lint and t
 
 ## 1. What the change claims to do
 
-Read the pull request's description and its lane line. Say in one sentence what the change really does. If that differs from what it claims, say so first.
+Read the pull request's description (or, before there is one, the commit messages) and its lane line. Say in one sentence what the change really does. If that differs from what it claims, say so first.
 
 ## 2. Correctness
 
 - Does the code do what the claim says, including for empty, missing, very large and unexpected input?
 - Does anything else that depends on the changed code now break?
 - Are errors reported in plain words, and never swallowed?
+- Does an approved feature in `docs/what-works.md` behave differently now? If the lane line names existing tests that changed, is each change right, or was a test weakened to pass? Look too for added lines that switch an old test off, which the lane line cannot see: a second test with the same name, quotes around it, an early return.
+
+### Shape and swappable parts
+
+Full projects only, except Settings.
+
+- **Shape:** does the change keep the overall shape written in `docs/03-architecture.md`, and has a split trigger happened?
+- **Front doors:** does a module use another module only through its front door, and never read its database tables? No machine checks the tables.
+- **Outside libraries:** is each outside library used only by the adapter that wraps it (the web framework in the API layer, approved screen libraries in the interface, approved core helpers in the core), and is nothing loaded by a name worked out while the program runs? A database, file store or network service reached through the standard library or a global (`sqlite3`, `urllib`, `socket`, `fetch`, `localStorage`, `open`) is an outside service too, and belongs in an adapter. No machine checks this.
+- **Swap tests:** does each new or changed adapter have a stand-in and swap tests that say what any version of it must do? No adapter folder's name starts with `_`: the check skips those folders.
+- **Data shapes:** does the core use its own data shapes, with no database model or web request leaking in?
+- **Settings:** are settings and keys read only in the settings adapter (a small tool: its settings module)?
+- **Exit plan:** does each new technology choice say how it would be swapped, and roughly what that costs?
 
 ## 3. A test proving a bug fix stays fixed
 

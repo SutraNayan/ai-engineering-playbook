@@ -1,0 +1,28 @@
+# Settings are read in one place (SE-7): only src/settings.ts reads environment variables.
+# Every other module takes plain values from the Settings object that loadSettings returns.
+#
+# The rule matches code, not comments or strings, and also a read through a type
+# assertion, such as (import.meta as X).env. Only src/ is scanned, so tests may read the
+# environment. A read that renames on the way, such as const { env: e } = process, is not
+# caught.
+# Confirmed on 2026-12-27 against https://docs.semgrep.dev/writing-rules/rule-syntax (the
+# required keys id, message, severity, languages and one pattern operator; pattern-either;
+# paths.exclude, whose glob without a slash, settings.ts, is unanchored, so it matches
+# src/settings.ts) and https://docs.semgrep.dev/writing-rules/pattern-syntax (a pattern is
+# code in the target language), and with semgrep 1.188.0: `semgrep scan --validate`
+# accepts the file, and a scan found process.env, process.env["KEY"], import.meta.env,
+# import.meta.env.VITE_KEY and the read through a type assertion, and nothing in comments,
+# strings or settings.ts.
+rules:
+  - id: settings-read-in-one-place
+    languages: [typescript]
+    severity: HIGH
+    message: >-
+      SE-7: this code reads an environment variable outside settings.ts →
+      read it in src/settings.ts (loadSettings) and pass the value in from Settings
+    pattern-either:
+      - pattern: process.env
+      - pattern: import.meta.env
+    paths:
+      exclude:
+        - "settings.ts"

@@ -25,6 +25,8 @@ The result of `scripts/check` on the final commit: passed or failed, with anythi
 | Claude | Anthropic | | | |
 | Gemini | Google | | | |
 
+Local review before the pull request: who, and what was fixed.
+
 Reviewers that couldn't run, and why. If only one company's tool was available, say so here.
 
 ## Owner saw it work

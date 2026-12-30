@@ -1,0 +1,11 @@
+"""The settings module reads the environment it is given (SE-7)."""
+
+from $package.settings import Settings, load_settings
+
+
+def test_load_settings_reads_the_given_environment() -> None:
+    assert load_settings({}) == Settings()
+
+
+def test_load_settings_reads_the_process_environment_by_default() -> None:
+    assert load_settings() == Settings()

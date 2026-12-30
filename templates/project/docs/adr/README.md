@@ -13,7 +13,7 @@ Each record has an ID like **ADR-0001**. Use that ID wherever the decision is me
 5. **Write down the options that lost** and why they lost.
 6. **Never rewrite an accepted decision's text.** A change on the same topic is a dated update. When the whole approach is replaced, write a new record that supersedes the old one, and mark the old one `Superseded by ADR-NNNN`.
 7. **If the reason is unknown, say so** ("reason not recorded"). Don't make one up later.
-8. **Every technology choice gets a decision table**, shown to the owner before they pick.
+8. **Every technology choice gets a decision table**, shown to the owner before a pick is made.
 9. **Update the index below** whenever a record is added, updated or changes status.
 
 ## Statuses

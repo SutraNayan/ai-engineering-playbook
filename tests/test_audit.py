@@ -67,6 +67,28 @@ def test_deleted_quality_md_is_a_gap_with_fix(tmp_path: Path) -> None:
     assert "docs/QUALITY.md" in gap.fix
 
 
+def test_project_without_what_works_gets_one_re7_gap(tmp_path: Path) -> None:
+    project, root = fresh(tmp_path, size="small")
+    (project / "docs" / "what-works.md").unlink()
+    (gap,) = audit.audit_repo(project, root).gaps
+    assert gap.area == "docs/what-works.md"
+    assert "RE-7" in gap.expected
+    assert gap.found == "docs/what-works.md is missing"
+    assert gap.fix == "add it (copy the one playbook init writes)"
+
+
+def test_a_listed_test_that_is_missing_is_an_re7_gap(tmp_path: Path) -> None:
+    project, root = fresh(tmp_path)
+    listed = project / "docs" / "what-works.md"
+    text = listed.read_text(encoding="utf-8")
+    listed.write_text(f"{text}| Map | Pins | none yet | 2027-01-20 |\n", encoding="utf-8")
+    assert audit.audit_repo(project, root).gaps == []
+    listed.write_text(f"{text}| Map | Pins | `tests/test_map.py` | 2027-01-20 |\n")
+    (gap,) = audit.audit_repo(project, root).gaps
+    assert "RE-7" in gap.expected
+    assert gap.found == "Map names tests/test_map.py, which does not exist"
+
+
 def test_old_version_reports_behind(tmp_path: Path) -> None:
     project, root = fresh(tmp_path)
     (project / ".playbook-version").write_text("0.9.0\n", encoding="utf-8")
@@ -75,6 +97,33 @@ def test_old_version_reports_behind(tmp_path: Path) -> None:
     assert result.version == "0.9.0"
     assert "behind" in gap.found
     assert "CHANGELOG.md" in gap.fix
+
+
+def drop_shape_section(project: Path) -> None:
+    """Write the architecture doc as a project from before 1.2.0 had it: no shape section."""
+    doc = project / "docs" / "03-architecture.md"
+    text = doc.read_text(encoding="utf-8").replace("## Overall shape\n", "## The shape\n")
+    doc.write_text(text, encoding="utf-8")
+
+
+def test_full_project_without_overall_shape_is_a_gap(tmp_path: Path) -> None:
+    project, root = fresh(tmp_path)
+    drop_shape_section(project)
+    (gap,) = audit.audit_repo(project, root).gaps
+    assert gap.area == "docs/03-architecture.md"
+    assert "Overall shape" in gap.expected and "EX-5" in gap.expected
+    assert gap.found == "the file has no `## Overall shape` heading"
+    assert "playbook init" in gap.fix and "split triggers" in gap.fix
+
+
+def test_overall_shape_gap_only_for_a_full_project_with_the_file(tmp_path: Path) -> None:
+    small, root = fresh(tmp_path / "small", size="small")
+    (small / "docs" / "03-architecture.md").write_text("# Architecture\n", encoding="utf-8")
+    assert audit.audit_repo(small, root).gaps == []
+    full, root = fresh(tmp_path / "full")
+    (full / "docs" / "03-architecture.md").unlink()
+    (gap,) = audit.audit_repo(full, root).gaps
+    assert gap.found.startswith("missing")
 
 
 @pytest.mark.parametrize(
@@ -306,6 +355,14 @@ def test_two_problems_in_one_workflow_are_both_kept(tmp_path: Path) -> None:
     assert len(found) == 2
     assert any("none runs" in f for f in found)
     assert any("not pinned" in f for f in found)
+
+
+def test_every_script_that_enforces_the_checks_comes_before_security() -> None:
+    scripts = ["playbook_check.py", "push-check", "cloud-start", "setup", "doctor"]
+    named = [f"scripts/{name}" for name in scripts]
+    gaps = [audit.Gap(area, "", "", "") for area in ("README.md", audit.THREAT_MODEL, *named)]
+    order = [gap.area for gap in audit.order_gaps(gaps)]
+    assert order == [*named, audit.THREAT_MODEL, "README.md"]
 
 
 def test_plan_order_is_enforcement_then_security_then_rest(tmp_path: Path) -> None:

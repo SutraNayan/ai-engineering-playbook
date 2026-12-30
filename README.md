@@ -37,18 +37,23 @@ The important part is the middle: **a script picks the lane, not the AI.** An ag
 ## What's inside
 
 - **[Twelve principles](playbook/00-principles.md)** that apply to every project
-- **[39 quality questions](playbook/01-questions.md)**, each with the evidence a person can look at
+- **[45 quality questions](playbook/01-questions.md)**, each with the evidence a person can look at
 - **[A seven-step process](playbook/02-process.md)** from idea to working code, with a checklist of what I approve at each step
 - **A start command** that creates a new project with its checks, automatic tests and AI instructions already in place
 - **An audit command** that compares an existing project with the playbook and writes a catch-up plan
-- **[Seventeen decision records](docs/adr/README.md)** with the options, the choice and the reason
+- **Parts you can swap:** each outside library or service sits behind its own adapter, and the checks fail when it doesn't
+- **A full check before every push**, so problems are caught on your computer first
+- **A "what works" list** of approved features: a change that alters or removes one of their tests always gets a careful review
+- **[Nineteen decision records](docs/adr/README.md)** with the options, the choice and the reason
 
 ## Try it
 
-You need [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git. First, get the playbook:
+You need a Mac or Linux, [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git. A new project's checks also need `gitleaks` (its setup guide shows how to install it), and [Node.js](https://nodejs.org/) if it has web screens. Windows hasn't been tried.
+
+First, get the playbook:
 
 ```sh
-git clone --branch v1.1.1 https://github.com/SutraNayan/ai-engineering-playbook.git
+git clone --branch v1.3.0 https://github.com/SutraNayan/ai-engineering-playbook.git
 ```
 
 **Audit a project you already have.** This only reads it and changes nothing:
@@ -63,6 +68,8 @@ uv run --no-dev --project ai-engineering-playbook playbook audit path/to/your-pr
 uv run --no-dev --project ai-engineering-playbook playbook init my-new-project --name "My new project" --owner "Your Name" --size small --language python-service
 ```
 
+Pick your technology from what the project needs. If there's no ready-made profile for it, leave `--language` out: the project then sets up its own checks ([step 5](playbook/02-process.md)).
+
 The new project's `docs/setup/README.md` walks you through the rest. Its first check stops until you confirm what counts as careful in `.playbook/map.toml`. That's on purpose, because it's the one thing the playbook can't decide for you.
 
 To run these from inside your AI tool, see [Connect your AI tools](docs/setup/ai-tools.md).
@@ -70,10 +77,10 @@ To run these from inside your AI tool, see [Connect your AI tools](docs/setup/ai
 ## How it's checked
 
 - The playbook follows its own rules, and `scripts/check` runs every check in one go.
-- It has more than 800 automatic tests, which cover 98% of the command's code.
+- It has more than 1,200 automatic tests, which cover 98% of the command's code.
 - Three sample projects are built from the templates, and each one has to pass its own checks.
 
-**It's still young.** Version 1.1.1 is from December 2026, and some parts haven't been proven in daily use. I keep an honest list in [What hasn't been proven yet](docs/known-limits.md).
+**It's still young.** Version 1.3.0 is from December 2026, and some parts haven't been proven in daily use. I keep an honest list in [What hasn't been proven yet](docs/known-limits.md).
 
 ## My role, and how AI helped
 

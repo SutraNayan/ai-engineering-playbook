@@ -32,7 +32,7 @@ TS = PROFILES / "language" / "typescript-web"
 TS_SMALL = TS / "files" / "small" / "web"
 TS_FULL = TS / "files" / "full" / "web"
 WEB_APP = PROFILES / "product" / "web-app" / "files" / "full" / "web"
-TS_LAYERS = ("core", "api", "features", "styles")
+TS_LAYERS = ("core", "adapters", "api", "features", "styles")
 EXACT = re.compile(r"\d+\.\d+\.\d+")
 
 
@@ -101,9 +101,9 @@ def test_python_skeleton_core_has_no_outer_imports() -> None:
             assert not set(parts) & set(OUTER_LAYERS), f"{path} imports {name}"
     linter = cast(dict[str, Any], pyproject()["tool"]["importlinter"])
     assert linter["root_package"] == "orders_app"
-    contracts = cast(list[dict[str, Any]], linter["contracts"])
-    assert len(contracts) == 1
-    contract = contracts[0]
+    contracts = {c["id"]: c for c in cast(list[dict[str, Any]], linter["contracts"])}
+    assert set(contracts) == {"core-inward", "front-doors", "outside-libraries"}
+    contract = contracts["core-inward"]
     assert contract["type"] == "forbidden"
     assert contract["source_modules"] == ["orders_app.core"]
     assert contract["forbidden_modules"] == [f"orders_app.{layer}" for layer in OUTER_LAYERS]
@@ -113,7 +113,9 @@ def test_python_skeleton_has_four_layers_each_with_a_readme() -> None:
     for layer in ("core", *OUTER_LAYERS):
         assert (SKELETON / layer / "__init__.py").is_file()
         readme = (SKELETON / layer / "README.md").read_text(encoding="utf-8")
-        assert readme.startswith("# ") and readme.count("\n") == 1, layer
+        assert readme.startswith(f"# {layer}: "), layer
+        # The adapters README also holds the worked swap-test example (RE-6).
+        assert readme.count("\n") == 1 or layer == "adapters", layer
 
 
 @pytest.mark.parametrize("files", [SMALL_FILES, FULL_FILES])
@@ -152,16 +154,22 @@ def test_small_pyproject_sets_only_what_small_projects_run() -> None:
 
 def test_small_skeleton_is_one_package_with_one_rules_module() -> None:
     package = SMALL_FILES / "server" / "__package__"
-    assert sorted(p.name for p in package.iterdir()) == ["__init__.py", "rules.py"]
-    for path in package.glob("*.py"):
-        assert imported_modules(path) == [], path
+    assert sorted(p.name for p in package.iterdir()) == ["__init__.py", "rules.py", "settings.py"]
+    for name in ("__init__.py", "rules.py"):
+        assert imported_modules(package / name) == [], name
+    # The settings module (SE-7) is the one place that reads the environment.
+    assert set(imported_modules(package / "settings.py")) <= {
+        "collections.abc",
+        "dataclasses",
+        "os",
+    }
 
 
 def test_python_service_thresholds_schedule_and_hooks() -> None:
     python = real_profiles()["python-service"]
     assert python.answers["RE-2"].threshold == profiles.Threshold(80, "min", "% lines")
     assert "${RE-2}" in (python.answers["RE-2"].command or "")
-    assert python.answers["RE-3"].schedule == "nightly"
+    assert python.answers["RE-3"].schedule == "weekly"
     assert python.answers["PE-1"].gap == "budgets are set per product type"
     assert {"CQ-1", "CQ-3"} <= set(python.precommit)
     assert all(a.workdir == "server" for a in python.answers.values() if a.gap is None)
@@ -281,24 +289,31 @@ def test_typescript_eslint_config_holds_the_floors(folder: Path) -> None:
     assert tsconfig["compilerOptions"]["strict"] is True
 
 
-def test_typescript_full_skeleton_has_four_folders_and_the_core_rule() -> None:
+def test_typescript_full_skeleton_has_five_folders_and_the_core_rule() -> None:
     for layer in TS_LAYERS:
         readme = (TS_FULL / "src" / layer / "README.md").read_text(encoding="utf-8")
-        assert readme.startswith(f"# {layer}: ") and readme.count("\n") == 1, layer
+        assert readme.startswith(f"# {layer}: "), layer
+        # The adapters README also holds the worked swap-test example (RE-6).
+        assert readme.count("\n") == 1 or layer == "adapters", layer
     rules = json.loads((TS_FULL / ".dependency-cruiser.json").read_text(encoding="utf-8"))
     (rule,) = rules["forbidden"]
     assert rule["severity"] == "error"
     assert rule["from"] == {"path": "^src/core/"}
-    assert rule["to"] == {"path": "^src/(api|features|styles)/"}
+    assert rule["to"] == {"path": "^src/(adapters|api|features|styles)/"}
+    # A type-only import (import type) counts too.
+    assert rules["options"]["tsPreCompilationDeps"] is True
     stryker = json.loads((TS_FULL / "stryker.config.json").read_text(encoding="utf-8"))
     assert stryker["mutate"] == ["src/core/**/*.ts"]
     assert "json" in stryker["reporters"]
 
 
 def test_typescript_small_skeleton_is_one_rules_module() -> None:
-    assert sorted(p.name for p in (TS_SMALL / "src").iterdir()) == ["rules.ts"]
+    assert sorted(p.name for p in (TS_SMALL / "src").iterdir()) == ["rules.ts", "settings.ts"]
     text = (TS_SMALL / "src" / "rules.ts").read_text(encoding="utf-8")
     assert "import" not in text
+    # The settings module (SE-7) is the one place that reads the environment.
+    settings = (TS_SMALL / "src" / "settings.ts").read_text(encoding="utf-8")
+    assert not re.search(r"^import ", settings, re.M)
 
 
 def test_typescript_web_thresholds_schedule_and_hooks() -> None:
@@ -307,7 +322,7 @@ def test_typescript_web_thresholds_schedule_and_hooks() -> None:
     assert "${RE-2}" in (ts.answers["RE-2"].command or "")
     assert ts.answers["CQ-4"].threshold == profiles.Threshold(10, "max", "complexity per function")
     assert "${CQ-4}" in (ts.answers["CQ-4"].command or "")
-    assert ts.answers["RE-3"].schedule == "nightly"
+    assert ts.answers["RE-3"].schedule == "weekly"
     assert ts.answers["RE-3"].threshold == profiles.Threshold(60, "min", "% mutants killed")
     assert "${RE-3}" in (ts.answers["RE-3"].command or "")
     assert ts.answers["PE-1"].gap == "budgets are set per product type"
@@ -878,7 +893,8 @@ def test_real_re2_fails_when_a_test_stops_the_run_before_others_ran(tmp_path: Pa
     files["tests/test_c.py"] = FAILING
     done = run_real_re2(tmp_path, files)
     assert done.returncode == 1, done.stdout + done.stderr
-    assert "RE-2: the test results record 1 test, but pytest found 4 before the run" in (
+    # 6: these three and the skeleton's own three (test_rules.py and test_settings.py).
+    assert "RE-2: the test results record 1 test, but pytest found 6 before the run" in (
         done.stdout
     )
 
@@ -982,3 +998,708 @@ def test_playwright_checks_fail_when_a_test_interrupts_the_run(tmp_path: Path, q
     assert f"{qid}: 2 tests were stopped or never ran" in output
     code, output = run_fake_playwright(project, qid, INTERRUPTED_JUNIT, FINISHED_JSON)
     assert (code, output) == (0, "")
+
+
+# --- Front doors, outside libraries, swap tests and settings (CQ-8, CQ-9, RE-6, SE-7) ---
+# The real-tool tests below run each check's command from checks.tsv in a project made by
+# `playbook init`, with the real import-linter (through `uv run`, as scripts/check does) and
+# the real semgrep (through `uvx`). They need uv and the package index, so they are `slow`.
+# Every project shares one virtual environment (UV_PROJECT_ENVIRONMENT), so the service's
+# packages are installed once per test run.
+
+NEW_PROFILE_COMMANDS = {
+    "CQ-8": "uv run lint-imports --contract front-doors",
+    "CQ-9": "uv run lint-imports --contract outside-libraries",
+    "RE-6": "../scripts/py ../scripts/playbook_check.py swap-tests --adapters __package__/adapters"
+    " --tests tests/swap --kind python",
+    "SE-7": "uvx semgrep@1.188.0 scan --config .semgrep/settings.yml --error --metrics=off"
+    " --quiet __package__",
+}
+TOOL_WORDS = {
+    **{qid: "import-linter" for qid in ("CQ-6", "CQ-8", "CQ-9")},
+    **{"RE-6": "swap-tests", "SE-7": "semgrep"},
+    **{"RE-2": "pytest", "RE-3": "mutmut"},
+}
+
+
+def assert_local_semgrep_publisher(local: str | None, registry: str | None, rules: str) -> None:
+    """SE-7's semgrep record is SE-2's, except that its rule is local: it downloads none."""
+    assert local is not None and registry is not None
+    registry_clause = f"the {rules} rules come from Semgrep's registry at semgrep.dev"
+    assert registry_clause in registry
+    assert "registry" not in local
+    local_clause = (
+        "its one rule is the project's own .semgrep/settings.yml, so no rules are downloaded"
+    )
+    assert local == registry.replace(registry_clause, local_clause)
+
+
+def test_python_profile_answers_new_questions() -> None:
+    python = real_profiles()["python-service"]
+    for qid, command in NEW_PROFILE_COMMANDS.items():
+        answer = python.answers[qid]
+        assert (answer.command, answer.workdir, answer.gap) == (command, "server", None), qid
+    assert python.answers["CQ-6"].command == "uv run lint-imports --contract core-inward"
+    for qid in ("CQ-8", "CQ-9"):
+        assert python.answers[qid].publisher == python.answers["CQ-6"].publisher
+    assert_local_semgrep_publisher(
+        python.answers["SE-7"].publisher, python.answers["SE-2"].publisher, "p/python"
+    )
+    assert {"server/.semgrep/settings.yml", "server/boundaries.py"} <= set(python.guard_rails)
+
+
+def test_full_pyproject_sets_the_boundary_contracts() -> None:
+    data = pyproject()
+    linter = cast(dict[str, Any], data["tool"]["importlinter"])
+    assert linter["include_external_packages"] is True
+    assert linter["contract_types"] == [
+        "front_doors: boundaries.FrontDoorContract",
+        "outside_imports: boundaries.OutsideImportsContract",
+    ]
+    contracts = {c["id"]: c for c in cast(list[dict[str, Any]], linter["contracts"])}
+    assert contracts["front-doors"]["type"] == "front_doors"
+    assert contracts["front-doors"]["layers"] == ["orders_app.core", "orders_app.actions"]
+    outside = contracts["outside-libraries"]
+    assert outside["type"] == "outside_imports"
+    assert outside["allowed_in"] == ["orders_app.adapters", "orders_app.api"]
+    assert outside["approved_core_helpers"] == []
+    assert "the owner approves each" in pyproject_text().lower()
+    pytest_options = data["tool"]["pytest"]["ini_options"]
+    assert pytest_options["addopts"] == "--import-mode=importlib -m 'not contract_live'"
+    assert any(m.startswith("contract_live:") for m in pytest_options["markers"])
+
+
+def test_python_skeleton_ships_ports_settings_and_swap_folder() -> None:
+    server = FULL_FILES / "server"
+    assert (SKELETON / "core" / "ports" / "__init__.py").is_file()
+    assert (SKELETON / "core" / "ports" / "README.md").is_file()
+    assert (server / "tests" / "swap" / "README.md").is_file()
+    assert (server / "boundaries.py").is_file()
+    for settings in (
+        SKELETON / "adapters" / "settings" / "__init__.py",
+        SMALL_FILES / "server" / "__package__" / "settings.py",
+    ):
+        tree = ast.parse(settings.read_text(encoding="utf-8"))
+        names = {n.name for n in tree.body if isinstance(n, ast.ClassDef | ast.FunctionDef)}
+        assert names == {"Settings", "load_settings"}, settings
+    readme = (SKELETON / "adapters" / "README.md").read_text(encoding="utf-8")
+    for needed in ("fake.py", "tests/swap/test_", "contract_live", "Protocol"):
+        assert needed in readme, needed
+    # No runnable example adapter ships: the adapters folder holds only the settings adapter.
+    adapters = sorted(p.name for p in (SKELETON / "adapters").iterdir())
+    assert adapters == ["README.md", "__init__.py", "settings"]
+
+
+@pytest.fixture(scope="module")
+def shared_venv(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """One virtual environment for every generated project's `uv run` (see above)."""
+    assert shutil.which("uv"), "these tests run the profile's checks with uv; install uv"
+    return tmp_path_factory.mktemp("python-venv") / ".venv"
+
+
+def project_environment() -> dict[str, str]:
+    """This environment without the playbook's own virtual environment, as a new project
+    sees it."""
+    env = dict(os.environ)
+    own = env.pop("VIRTUAL_ENV", None)
+    if own:
+        bin_dir = str(Path(own) / "bin")
+        env["PATH"] = os.pathsep.join(p for p in env["PATH"].split(os.pathsep) if p != bin_dir)
+    return env
+
+
+def tool_environment(venv: Path) -> dict[str, str]:
+    """project_environment(), with every project's `uv run` pointed at `venv`."""
+    return {**project_environment(), "UV_PROJECT_ENVIRONMENT": str(venv)}
+
+
+def new_python_project(tmp_path: Path, size: str = "full") -> Path:
+    """A new project in a git repo, as every project is (semgrep reads paths from its root)."""
+    opts = options(tmp_path, size)
+    init.init_project(opts)
+    subprocess.run(["git", "init", "-q"], cwd=opts.target, check=True)  # noqa: S607
+    return opts.target
+
+
+def write_files(project: Path, files: dict[str, str]) -> None:
+    """Write `files` (paths relative to server/) into the project."""
+    for relative, text in files.items():
+        path = project / "server" / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+def run_real_check(project: Path, qid: str, venv: Path) -> subprocess.CompletedProcess[str]:
+    """Run `qid`'s command from checks.tsv in its folder, as scripts/check does."""
+    workdir, command = check_line(project, qid, TOOL_WORDS[qid])
+    return subprocess.run(  # noqa: S603 (the command comes from the profile)
+        ["bash", "-c", command],  # noqa: S607
+        cwd=project / workdir,
+        env=tool_environment(venv),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=900,
+    )
+
+
+def assert_passes(project: Path, qid: str, venv: Path) -> None:
+    done = run_real_check(project, qid, venv)
+    assert done.returncode == 0, f"{qid}:\n{done.stdout}\n{done.stderr}"
+
+
+def assert_fails(project: Path, qid: str, venv: Path, *needed: str) -> str:
+    done = run_real_check(project, qid, venv)
+    output = done.stdout + done.stderr
+    assert done.returncode != 0, f"{qid} passed:\n{output}"
+    for text in needed:
+        assert text in output, f"{qid}: {text!r} not in\n{output}"
+    return output
+
+
+@pytest.mark.slow
+def test_init_full_python_passes_new_checks_untouched(tmp_path: Path, shared_venv: Path) -> None:
+    project = new_python_project(tmp_path)
+    for qid in ("CQ-6", "CQ-8", "CQ-9", "RE-6", "SE-7"):
+        assert_passes(project, qid, shared_venv)
+
+
+# Test files with the same name in different test folders: the swap tests' naming
+# (tests/swap/test_<name>.py) invites one beside tests/test_<name>.py.
+SAME_NAMED_TESTS = {
+    "tests/test_geocoder.py": "def test_in_tests() -> None:\n    assert True\n",
+    "tests/swap/test_geocoder.py": "def test_in_swap() -> None:\n    assert True\n",
+    "tests/adapters/test_geocoder.py": "def test_in_adapters() -> None:\n    assert True\n",
+}
+
+
+@pytest.mark.slow
+def test_python_tests_may_share_a_file_name(tmp_path: Path, shared_venv: Path) -> None:
+    project = new_python_project(tmp_path)
+    write_files(project, SAME_NAMED_TESTS)
+    assert_passes(project, "RE-2", shared_venv)
+
+
+@pytest.mark.slow
+def test_python_mutation_testing_runs_with_same_named_tests(
+    tmp_path: Path, shared_venv: Path
+) -> None:
+    # Only tests/test_scoring.py kills the mutants. With pytest's default import mode,
+    # mutmut 3.10 quietly loses that file to the same-named swap test and scores 0%.
+    project = new_python_project(tmp_path)
+    write_files(
+        project,
+        {
+            "orders_app/core/scoring/__init__.py": (
+                "def is_big(n: int) -> bool:\n    return n > 10\n"
+            ),
+            "tests/test_scoring.py": (
+                "from orders_app.core.scoring import is_big\n\n\n"
+                "def test_is_big() -> None:\n    assert is_big(11)\n    assert not is_big(10)\n"
+            ),
+            "tests/swap/test_scoring.py": (
+                "from orders_app.core.scoring import is_big\n\n\n"
+                "def test_is_big_answers() -> None:\n    assert isinstance(is_big(1), bool)\n"
+            ),
+        },
+    )
+    done = run_real_check(project, "RE-3", shared_venv)
+    output = done.stdout + done.stderr
+    assert done.returncode == 0, output
+    assert "mutation score: 100%" in output, output
+
+
+@pytest.mark.slow
+def test_python_core_may_import_stdlib(tmp_path: Path, shared_venv: Path) -> None:
+    project = new_python_project(tmp_path)
+    shapes = (
+        "from __future__ import annotations\n\nimport json\nfrom dataclasses import dataclass\n"
+        "from datetime import date\nfrom typing import Protocol\n"
+    )
+    write_files(
+        project,
+        {
+            "orders_app/core/shapes.py": shapes,
+            "orders_app/adapters/maps/__init__.py": "import requests\n",
+            "orders_app/api/__init__.py": "from fastapi import FastAPI\n",
+            "tests/test_shapes.py": "import pytest\n",
+        },
+    )
+    assert_passes(project, "CQ-9", shared_venv)
+    # The same check fails on an outside package nobody listed, however it is imported.
+    write_files(
+        project,
+        {
+            "orders_app/core/geo.py": "from requests import get\n",
+            "orders_app/actions/fetch.py": "import requests.adapters as r\n",
+        },
+    )
+    assert_fails(
+        project,
+        "CQ-9",
+        shared_venv,
+        "orders_app.core.geo -> requests",
+        "orders_app.actions.fetch -> requests",
+        "CQ-9: ",
+    )
+
+
+@pytest.mark.slow
+def test_python_settings_rule_ignores_comments_and_tests(tmp_path: Path, shared_venv: Path) -> None:
+    project = new_python_project(tmp_path)
+    write_files(
+        project,
+        {
+            "orders_app/core/notes.py": (
+                "# Never read os.environ here; settings come from load_settings.\n"
+                'HINT = "os.environ is read in adapters/settings"\n'
+            ),
+            "tests/test_env.py": (
+                "import pytest\n\n\ndef test_env(monkeypatch: pytest.MonkeyPatch) -> None:\n"
+                '    monkeypatch.setenv("KEY", "value")\n'
+            ),
+        },
+    )
+    assert_passes(project, "SE-7", shared_venv)
+    write_files(project, {"orders_app/core/keys.py": 'import os\n\nKEY = os.environ["KEY"]\n'})
+    assert_fails(project, "SE-7", shared_venv, "keys.py", "SE-7: ")
+
+
+@pytest.mark.slow
+def test_python_front_door(tmp_path: Path, shared_venv: Path) -> None:
+    project = new_python_project(tmp_path)
+    write_files(
+        project,
+        {
+            "orders_app/core/scoring/__init__.py": "from .rules import x\n",
+            "orders_app/core/scoring/rules.py": "x = 1\n",
+            "orders_app/core/scoring/a.py": "from orders_app.core.scoring.b import y\n",
+            "orders_app/core/scoring/b.py": "y = 2\n",
+            "orders_app/core/pipeline/__init__.py": "from orders_app.core.scoring import x\n",
+        },
+    )
+    assert_passes(project, "CQ-8", shared_venv)
+    write_files(
+        project,
+        {"orders_app/core/pipeline/__init__.py": "from orders_app.core.scoring.rules import x\n"},
+    )
+    assert_fails(
+        project,
+        "CQ-8",
+        shared_venv,
+        "orders_app.core.pipeline -> orders_app.core.scoring.rules",
+        "CQ-8: ",
+    )
+
+
+@pytest.mark.slow
+def test_small_python_answers_only_se7(tmp_path: Path, shared_venv: Path) -> None:
+    project = new_python_project(tmp_path, "small")
+    checks = (project / ".playbook" / "checks.tsv").read_text(encoding="utf-8")
+    asked = {line.split("\t")[0] for line in checks.splitlines() if not line.startswith("#")}
+    assert "SE-7" in asked
+    assert not asked & {"CQ-8", "CQ-9", "RE-6"}
+    assert_passes(project, "SE-7", shared_venv)
+    write_files(project, {"orders_app/rules.py": 'import os\n\nKEY = os.getenv("KEY")\n'})
+    assert_fails(project, "SE-7", shared_venv, "rules.py", "SE-7: ")
+
+
+@pytest.mark.slow
+def test_python_approved_core_helper_may_be_imported(tmp_path: Path, shared_venv: Path) -> None:
+    project = new_python_project(tmp_path)
+    write_files(project, {"orders_app/core/shapes.py": "import attrs\n"})
+    assert_fails(project, "CQ-9", shared_venv, "orders_app.core.shapes -> attrs")
+    settings = project / "server" / "pyproject.toml"
+    text = settings.read_text(encoding="utf-8")
+    assert text.count("approved_core_helpers = []") == 1
+    settings.write_text(
+        text.replace("approved_core_helpers = []", 'approved_core_helpers = ["attrs"]')
+    )
+    assert_passes(project, "CQ-9", shared_venv)
+
+
+# --- The TypeScript web profile's answers to CQ-8, CQ-9, RE-6 and SE-7 ---
+# The real-tool tests below run each check's command from checks.tsv in a project made by
+# `playbook init`, with the real dependency-cruiser, Vitest, ESLint and tsc (installed by the
+# profile's own setup line, once per test run, then hard-linked into each project) and the
+# real semgrep (through `uvx`). They need Node.js, npm, uv and the package registries, so
+# they are `slow`.
+
+WEB_COMMANDS = {
+    "CQ-8": "node_modules/.bin/depcruise src --config depcruise-front-doors.json",
+    "CQ-9": "node_modules/.bin/depcruise src --config depcruise-outside-packages.json",
+    "RE-6": "../scripts/py ../scripts/playbook_check.py swap-tests --adapters src/adapters"
+    " --tests tests/swap --kind typescript",
+    "SE-7": "uvx semgrep@1.188.0 scan --config .semgrep/settings.yml --error --metrics=off"
+    " --quiet src",
+}
+WEB_TOOL_WORDS = {
+    "CQ-1": "Prettier",
+    "CQ-2": "naming-convention",
+    "CQ-3": "tsc",
+    "CQ-4": "complexity",
+    "CQ-6": "dependency-cruiser",
+    "CQ-8": "front-doors",
+    "CQ-9": "outside-packages",
+    "RE-2": "Vitest",
+    "RE-6": "swap-tests",
+    "SE-7": "settings rule",
+}
+WEB_RAILS = (
+    "web/depcruise-front-doors.json",
+    "web/depcruise-outside-packages.json",
+    "web/.semgrep/settings.yml",
+)
+SHAPE_QUESTIONS = ("CQ-8", "CQ-9", "RE-6", "SE-7")
+NO_APPROVED = "^node_modules/(?!)"
+SETTINGS_READ = re.compile(
+    r"return \(\s*\(import\.meta as unknown as \{ env\?: Record<string, string \| undefined> \}\)"
+    r"\s*\.env \?\? \{\}\s*\);"
+)
+TYPE_ONLY = 'import type { Matcher } from "picomatch";\nexport type M = Matcher;\n'
+
+
+def uses(module: str) -> str:
+    """A TypeScript module that imports everything from `module` and exports it again."""
+    return f'import * as used from "{module}";\nexport {{ used }};\n'
+
+
+def test_typescript_profile_answers_new_questions() -> None:
+    found = real_profiles()
+    typescript = found["typescript-web"]
+    for qid, command in WEB_COMMANDS.items():
+        answer = typescript.answers[qid]
+        assert (answer.command, answer.workdir, answer.gap) == (command, "web", None), qid
+    assert typescript.answers["CQ-6"].command == "node_modules/.bin/depcruise src"
+    for qid in ("CQ-8", "CQ-9"):
+        assert typescript.answers[qid].publisher == typescript.answers["CQ-6"].publisher
+    assert_local_semgrep_publisher(
+        typescript.answers["SE-7"].publisher, typescript.answers["SE-2"].publisher, "p/typescript"
+    )
+    assert set(WEB_RAILS) <= set(typescript.guard_rails)
+    # No language profile is left with a gap for the questions release 1.2.0 added.
+    for profile in found.values():
+        if profile.kind == "language":
+            for qid in SHAPE_QUESTIONS:
+                assert profile.answers[qid].gap is None, f"{profile.name} {qid}"
+
+
+def depcruise_config(name: str) -> dict[str, Any]:
+    """A dependency-cruiser config, read as JSON once its // comment lines are left out
+    (dependency-cruiser reads a .json config as JSON5, which allows them)."""
+    text = (TS_FULL / name).read_text(encoding="utf-8")
+    lines = [line for line in text.splitlines() if not line.lstrip().startswith("//")]
+    return cast(dict[str, Any], json.loads("\n".join(lines)))
+
+
+def test_web_boundary_configs_hold_one_question_each() -> None:
+    doors = depcruise_config("depcruise-front-doors.json")
+    outside = depcruise_config("depcruise-outside-packages.json")
+    assert [r["name"][:5] for r in doors["forbidden"]] == ["CQ-8 ", "CQ-8 "]
+    assert [r["name"][:5] for r in outside["forbidden"]] == ["CQ-9 ", "CQ-9 ", "CQ-9 "]
+    for config in (doors, outside):
+        assert "extends" not in config
+        assert config["options"]["tsPreCompilationDeps"] is True
+        assert all(r["severity"] == "error" for r in config["forbidden"])
+        assert all(r["comment"].startswith(r["name"][:4] + ": ") for r in config["forbidden"])
+    inside, outside_modules = doors["forbidden"]
+    assert inside["from"] == {"path": "^src/(core|features)/([^/]+)/"}
+    assert inside["to"]["pathNot"][0] == "^src/$1/$2/"
+    assert outside_modules["from"]["pathNot"] == "^src/(core|features)/[^/]+/"
+    core, screens, not_found = outside["forbidden"]
+    assert core["from"] == {"path": "^src/core/"}
+    assert "core" in core["to"]["dependencyTypes"]
+    # Fails by default: everything in src/ but the core (its own rule), the adapters, the api
+    # and type declaration files.
+    assert screens["from"] == {"path": "^src/", "pathNot": "^src/(core|adapters|api)/|\\.d\\.ts$"}
+    assert "core" not in screens["to"]["dependencyTypes"]
+    for rule in (core, screens):
+        assert {"npm", "npm-dev", "npm-no-pkg"} <= set(rule["to"]["dependencyTypes"])
+        # The approved core helpers and UI packages: empty until the owner approves one.
+        assert rule["to"]["pathNot"] == NO_APPROVED
+    # A package that is not installed cannot be resolved, so its type is unknown and the two
+    # rules above miss it. It fails everywhere but the adapters and the api; an import that
+    # starts with . or / is a file of the project, such as ./logo.svg?url, not a package.
+    assert not_found["from"] == {"path": "^src/", "pathNot": "^src/(adapters|api)/|\\.d\\.ts$"}
+    assert not_found["to"] == {"couldNotResolve": True, "pathNot": "^[./]"}
+    text = (TS_FULL / "depcruise-outside-packages.json").read_text(encoding="utf-8")
+    assert "The owner approves" in text and "careful change" in text
+    assert outside["options"]["enhancedResolveOptions"]["exportsFields"] == ["exports"]
+
+
+def test_web_skeleton_ships_ports_settings_and_swap_folder() -> None:
+    assert (TS_FULL / "src" / "core" / "ports" / "index.ts").is_file()
+    assert (TS_FULL / "tests" / "swap" / "README.md").is_file()
+    exports = re.compile(r"^export (?:interface|function) (\w+)", re.M)
+    for settings in (
+        TS_FULL / "src" / "adapters" / "settings" / "index.ts",
+        TS_SMALL / "src" / "settings.ts",
+    ):
+        text = settings.read_text(encoding="utf-8")
+        assert exports.findall(text) == ["Settings", "loadSettings"], settings
+        assert "export function loadSettings(\n  env: Record<string, string | undefined>" in text
+        # Vite swaps in the values only where the code says import.meta.env itself, so the
+        # default must read it in one expression, never through a copy of import.meta.
+        assert SETTINGS_READ.search(text), settings
+        assert "meta.env" not in text.replace("import.meta.env", ""), settings
+    for folder in (TS_FULL, TS_SMALL):
+        assert (folder / "tests" / "settings.test.ts").is_file(), folder
+    readme = (TS_FULL / "src" / "adapters" / "README.md").read_text(encoding="utf-8")
+    for needed in ("fake.ts", "tests/swap/", "--mode contract-live", "describe.runIf", "interface"):
+        assert needed in readme, needed
+    # No runnable example adapter ships: the adapters folder holds only the settings adapter.
+    adapters = sorted(p.name for p in (TS_FULL / "src" / "adapters").iterdir())
+    assert adapters == ["README.md", "settings"]
+
+
+@pytest.fixture(scope="module")
+def web_node_modules(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A full web project's node_modules, installed once by the profile's own setup line."""
+    assert shutil.which("npm"), NODE_HINT
+    opts = ts_options(tmp_path_factory.mktemp("web-packages"), "full", [])
+    init.init_project(opts)
+    (line,) = real_profiles()["typescript-web"].setup
+    done = subprocess.run(  # noqa: S603 (the setup line comes from the profile)
+        ["bash", "-c", line],  # noqa: S607
+        cwd=opts.target,
+        env=project_environment(),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=600,
+    )
+    assert done.returncode == 0, f"the setup line failed; it needs the npm registry:\n{done.stderr}"
+    return opts.target / "web" / "node_modules"
+
+
+def new_web_project(
+    tmp_path: Path, node_modules: Path | None, size: str = "full", products: list[str] | None = None
+) -> Path:
+    """A new web project in a git repo (semgrep reads paths from its root), with
+    `node_modules` hard-linked in, so no test changes another's packages."""
+    opts = ts_options(tmp_path, size, products or [])
+    init.init_project(opts)
+    subprocess.run(["git", "init", "-q"], cwd=opts.target, check=True)  # noqa: S607
+    if node_modules is not None:
+        shutil.copytree(
+            node_modules, opts.target / "web" / "node_modules", copy_function=os.link, symlinks=True
+        )
+    return opts.target
+
+
+def write_web_files(project: Path, files: dict[str, str]) -> None:
+    """Write `files` (paths relative to web/) into the project."""
+    for relative, text in files.items():
+        path = project / "web" / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+def run_web_check(project: Path, qid: str) -> subprocess.CompletedProcess[str]:
+    """Run `qid`'s command from checks.tsv in its folder, as scripts/check does."""
+    workdir, command = check_line(project, qid, WEB_TOOL_WORDS[qid])
+    return subprocess.run(  # noqa: S603 (the command comes from the profile)
+        ["bash", "-c", command],  # noqa: S607
+        cwd=project / workdir,
+        env=project_environment(),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=900,
+    )
+
+
+def web_passes(project: Path, qid: str) -> None:
+    done = run_web_check(project, qid)
+    assert done.returncode == 0, f"{qid}:\n{done.stdout}\n{done.stderr}"
+
+
+def web_fails(project: Path, qid: str, *needed: str) -> str:
+    done = run_web_check(project, qid)
+    output = done.stdout + done.stderr
+    assert done.returncode != 0, f"{qid} passed:\n{output}"
+    for text in needed:
+        assert text in output, f"{qid}: {text!r} not in\n{output}"
+    return output
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("products", [[], ["web-app"]])
+def test_init_full_web_passes_new_checks_untouched(
+    tmp_path: Path, web_node_modules: Path, products: list[str]
+) -> None:
+    project = new_web_project(tmp_path, web_node_modules, products=products)
+    for qid in ("CQ-6", *SHAPE_QUESTIONS):
+        web_passes(project, qid)
+    if not products:
+        # The new files keep the other checks clean too, the coverage floor among them.
+        for qid in ("CQ-1", "CQ-2", "CQ-3", "CQ-4", "RE-2"):
+            web_passes(project, qid)
+
+
+@pytest.mark.slow
+def test_web_feature_may_import_approved_ui_package(tmp_path: Path, web_node_modules: Path) -> None:
+    project = new_web_project(tmp_path, web_node_modules)
+    write_web_files(
+        project,
+        {
+            "src/features/home/index.ts": uses("picomatch"),
+            "src/adapters/maps/index.ts": uses("vitest"),
+            "src/api/index.ts": TYPE_ONLY,
+        },
+    )
+    web_fails(
+        project,
+        "CQ-9",
+        "CQ-9 only src/adapters and src/api import",
+        "src/features/home/index.ts → picomatch",
+    )
+    config = project / "web" / "depcruise-outside-packages.json"
+    text = config.read_text(encoding="utf-8")
+    assert text.count(NO_APPROVED) == 2
+    # The second rule's list is the approved UI packages.
+    first = text.index(NO_APPROVED) + len(NO_APPROVED)
+    config.write_text(
+        text[:first] + text[first:].replace(NO_APPROVED, "^node_modules/(picomatch)/"),
+        encoding="utf-8",
+    )
+    web_passes(project, "CQ-9")
+    # The core is not let off by the UI list.
+    write_web_files(
+        project,
+        {"src/core/match.ts": uses("picomatch")},
+    )
+    web_fails(
+        project, "CQ-9", "CQ-9 the core imports no npm package", "src/core/match.ts → picomatch"
+    )
+
+
+@pytest.mark.slow
+def test_web_core_imports_no_outside_package(tmp_path: Path, web_node_modules: Path) -> None:
+    project = new_web_project(tmp_path, web_node_modules)
+    write_web_files(
+        project,
+        {
+            "src/core/shapes.ts": "export interface Place {\n  readonly lat: number;\n}\n",
+            "src/core/types.ts": TYPE_ONLY,
+            "src/core/again.ts": 'export { describe } from "vitest";\n',
+            "src/core/files.ts": uses("node:fs"),
+            "src/main.ts": uses("vite"),
+        },
+    )
+    output = web_fails(
+        project,
+        "CQ-9",
+        "src/core/types.ts → picomatch",
+        "src/core/again.ts → vitest",
+        "src/core/files.ts → fs",
+        "src/main.ts → vite",
+    )
+    assert "shapes.ts" not in output
+    # Each check reports under its own question: CQ-6 and CQ-8 see nothing wrong here.
+    web_passes(project, "CQ-6")
+    web_passes(project, "CQ-8")
+
+
+@pytest.mark.slow
+def test_web_front_door(tmp_path: Path, web_node_modules: Path) -> None:
+    project = new_web_project(tmp_path, web_node_modules)
+    write_web_files(
+        project,
+        {
+            "src/core/scoring/index.ts": 'export { x } from "./rules";\n',
+            "src/core/scoring/rules.ts": "export const x = 1;\n",
+            "src/core/scoring/a.ts": 'import { y } from "./b";\nexport const a = y;\n',
+            "src/core/scoring/b.ts": "export const y = 2;\n",
+            "src/core/pipeline/index.ts": uses("../scoring"),
+            "src/features/scoring/index.ts": uses("../../core/scoring"),
+        },
+    )
+    web_passes(project, "CQ-8")
+    write_web_files(
+        project,
+        {
+            # The same feature name in another layer is another module.
+            "src/features/scoring/index.ts": uses("../../core/scoring/rules"),
+            "src/core/pipeline/index.ts": 'import type { y } from "../scoring/b";\n',
+            "src/main.ts": uses("./core/scoring/a"),
+        },
+    )
+    web_fails(
+        project,
+        "CQ-8",
+        "src/features/scoring/index.ts → src/core/scoring/rules.ts",
+        "src/core/pipeline/index.ts → src/core/scoring/b.ts",
+        "src/main.ts → src/core/scoring/a.ts",
+        "CQ-8 import",
+    )
+    web_passes(project, "CQ-6")
+
+
+@pytest.mark.slow
+def test_web_settings_rule_ignores_comments(tmp_path: Path) -> None:
+    project = new_web_project(tmp_path, None)
+    write_web_files(
+        project,
+        {
+            "src/core/notes.ts": (
+                "// Never read process.env or import.meta.env here; use loadSettings.\n"
+                'export const hint = "import.meta.env is read in adapters/settings";\n'
+            ),
+            "tests/env.test.ts": "export const live = import.meta.env;\n",
+        },
+    )
+    web_passes(project, "SE-7")
+    write_web_files(
+        project, {"src/features/keys.ts": "export const key = import.meta.env.VITE_KEY;\n"}
+    )
+    web_fails(project, "SE-7", "keys.ts", "SE-7: ")
+    write_web_files(project, {"src/features/keys.ts": 'export const key = process.env["KEY"];\n'})
+    web_fails(project, "SE-7", "keys.ts", "SE-7: ")
+
+
+@pytest.mark.slow
+def test_small_web_answers_only_se7(tmp_path: Path) -> None:
+    project = new_web_project(tmp_path, None, "small")
+    checks = (project / ".playbook" / "checks.tsv").read_text(encoding="utf-8")
+    asked = {line.split("\t")[0] for line in checks.splitlines() if not line.startswith("#")}
+    assert "SE-7" in asked
+    assert not asked & {"CQ-8", "CQ-9", "RE-6"}
+    web_passes(project, "SE-7")
+    write_web_files(project, {"src/rules.ts": "export const key = process.env.KEY;\n"})
+    web_fails(project, "SE-7", "rules.ts", "SE-7: ")
+
+
+@pytest.mark.slow
+def test_web_outside_packages_fail_by_default(tmp_path: Path, web_node_modules: Path) -> None:
+    project = new_web_project(tmp_path, web_node_modules)
+    write_web_files(
+        project,
+        {
+            # web-app's declaration file loads Vite's types; it holds no code that runs.
+            "src/vite-env.d.ts": '/// <reference types="vite/client" />\n',
+            # A file of the project that cannot be found (an asset Vite serves) is no package.
+            "src/features/logo/index.ts": uses("./logo.svg?url"),
+            # An adapter may import a package that is not installed yet.
+            "src/adapters/maps/live.ts": uses("not-installed-pkg"),
+        },
+    )
+    web_passes(project, "CQ-9")
+    # A loose file or a new folder nobody named is checked too, and so is a package that is
+    # not installed.
+    write_web_files(
+        project,
+        {
+            "src/App.ts": uses("picomatch"),
+            "src/lib/route.ts": uses("vitest"),
+            "src/lib/missing.ts": uses("not-installed-pkg"),
+        },
+    )
+    web_fails(
+        project,
+        "CQ-9",
+        "src/App.ts → picomatch",
+        "src/lib/route.ts → vitest",
+        "src/lib/missing.ts → not-installed-pkg",
+        "CQ-9 ",
+    )

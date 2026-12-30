@@ -41,33 +41,84 @@ max-complexity = 10
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]
 
-# Types (CQ-3).
+# Types (CQ-3). boundaries.py holds the import-linter contracts for CQ-8 and CQ-9.
 [tool.pyright]
-include = ["$package", "tests"]
+include = ["$package", "tests", "boundaries.py"]
 typeCheckingMode = "strict"
 pythonVersion = "3.13"
 venvPath = "."
 venv = ".venv"
 
 # Tests and coverage (RE-2). The coverage floor is in scripts/check's command.
+# The swap tests (RE-6, tests/swap/) run against each adapter's stand-in on every run. The
+# runs against the real adapters are marked contract_live and left out unless asked for:
+# `uv run pytest -m contract_live`, weekly or by hand (a later -m replaces the one in
+# addopts). RE-2 counts the tests with --collect-only, which leaves them out the same way.
+# Confirmed on 2026-12-26: addopts and markers at
+# https://docs.pytest.org/en/stable/reference/reference.html (confval-addopts,
+# confval-markers), -m at https://docs.pytest.org/en/stable/example/markers.html, and a run
+# with pytest 9.2.0 ("1/2 tests collected (1 deselected)"; -m contract_live ran the other).
+# --import-mode=importlib lets two test files share a name in different folders, such as
+# tests/test_geocoder.py and tests/swap/test_geocoder.py; the default mode stops the run
+# with "import file mismatch", and mutmut quietly loses one of the two files. In return,
+# test files cannot import each other: shared fixtures go in conftest.py. Confirmed on
+# 2026-12-27: https://docs.pytest.org/en/stable/explanation/pythonpath.html ("Test module
+# names do not need to be unique"), the --import-mode choices in pytest 9.2.0's
+# _pytest/main.py, and runs of pytest --collect-only (RE-2's count) and mutmut 3.10.0.
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+addopts = "--import-mode=importlib -m 'not contract_live'"
+markers = ["contract_live: runs a swap test against the real adapter (costs money or needs the internet)"]
 
 [tool.coverage.run]
 source = ["$package"]
 
-# The core imports nothing from the outer layers (CQ-6).
+# The import boundaries, one contract per question: the core imports nothing from the outer
+# layers (CQ-6), feature modules meet only through their front doors (CQ-8), and outside
+# libraries are imported only in adapters/ and api/ (CQ-9). Each check runs its own
+# contract with `lint-imports --contract ID`. front_doors and outside_imports are this
+# service's own contract types, in boundaries.py (it says why no built-in type fits).
+# Confirmed on 2026-12-26 against import-linter 2.17 (tag v2.17 of
+# https://github.com/import-linter/import-linter) and 2.18:
+# - include_external_packages and contract_types: docs/get_started/configure.md and
+#   docs/custom_contract_types.md; outside packages, the standard library among them, join
+#   the graph as squashed modules (Grimp 3.21, seen in a run);
+# - id and --contract: docs/get_started/configure.md ("Contract ids") and
+#   docs/get_started/run.md; in a TOML file a contract has an id only when it sets one;
+# - the forbidden type: docs/contract_types/forbidden.md.
 [tool.importlinter]
 root_package = "$package"
+include_external_packages = true
+contract_types = [
+    "front_doors: boundaries.FrontDoorContract",
+    "outside_imports: boundaries.OutsideImportsContract",
+]
 
 [[tool.importlinter.contracts]]
+id = "core-inward"
 name = "core imports nothing from actions, adapters or api"
 type = "forbidden"
 source_modules = ["$package.core"]
 forbidden_modules = ["$package.actions", "$package.adapters", "$package.api"]
 
-# Mutation testing of the core (RE-3), nightly and before releases.
+[[tool.importlinter.contracts]]
+id = "front-doors"
+name = "feature modules meet only through their front doors"
+type = "front_doors"
+layers = ["$package.core", "$package.actions"]
+
+[[tool.importlinter.contracts]]
+id = "outside-libraries"
+name = "outside libraries are imported only in adapters and api"
+type = "outside_imports"
+allowed_in = ["$package.adapters", "$package.api"]
+# The approved core helpers: outside packages (by the name you import) that the core and
+# the actions may use, besides the standard library. Empty by default.
+# The owner approves each addition, and each one is recorded in a decision record (docs/adr/).
+approved_core_helpers = []
+
+# Mutation testing of the core (RE-3), weekly and before releases.
 [tool.mutmut]
 source_paths = ["$package/"]
 only_mutate = ["$package/core/*"]

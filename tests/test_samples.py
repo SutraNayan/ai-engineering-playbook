@@ -2,9 +2,12 @@
 
 Each sample is made with `playbook init` in a temporary folder, committed once with a
 `Built-with: claude` trailer, then set up and checked with its own scripts, the way a
-new project's CI does it. The samples are slow (they install every tool the profiles
-name), so they are marked `slow`: the default test run skips them, and
-`.github/workflows/samples.yml` runs them nightly, on release tags and by hand with
+new project's CI does it. Each sample is built once per test run and shared by the tests
+that need it; the planted-violation tests each copy a built sample and write into the copy
+one file that breaks one boundary rule, and the tests of release 1.3.0 each change a copy
+the way a branch would. The samples are slow (they install every tool the
+profiles name), so they are marked `slow`: the default test run skips them, and
+`.github/workflows/samples.yml` runs them weekly, on release tags and by hand with
 `uv run pytest -m slow -k sample`.
 
 The fast test at the end checks the samples workflow itself.
@@ -13,10 +16,12 @@ The fast test at the end checks the samples workflow itself.
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
 import tomllib
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -36,7 +41,7 @@ PINNED_USES = re.compile(r"^\s*-?\s*uses: [\w.-]+/[\w./-]+@[0-9a-f]{40} # v\d\S*
 SAMPLES_COMMAND = "uv run pytest -m slow -k sample"
 FIRST_COMMIT = "feat: start the project from the playbook\n\nBuilt-with: claude\n"
 # The checks scripts/check runs itself, whatever the profiles are.
-KIT_CHECKS = ("CQ-5", "EN-7", "SE-6", "CQ-7", "SE-1")
+KIT_CHECKS = ("CQ-5", "EN-7", "SE-6", "RE-7", "CQ-7", "SE-1")
 # Long enough for a first install of every tool on a fresh CI machine.
 STEP_TIMEOUT = 1800
 ROW = re.compile(r"^\| (?P<id>[A-Z]+-\d+) \| (?P<check>.*) \| (?P<result>PASS|FAIL|SKIP) \| ")
@@ -166,17 +171,55 @@ def build(sample: Sample, project: Path) -> str:
     return checked
 
 
+@dataclass(frozen=True)
+class Built:
+    """A sample once built: its folder, what `scripts/check --all` printed, the report it
+    wrote then, and how long building took."""
+
+    project: Path
+    checked: str
+    report: str
+    took: float
+
+
+class Builds:
+    """Builds each sample at most once in a test run, for every test that needs it."""
+
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+        self.done: dict[str, Built | Exception] = {}
+
+    def get(self, sample: Sample) -> Built:
+        found = self.done.get(sample.id)
+        if found is None:
+            project = self.folder / sample.id
+            started = time.monotonic()
+            try:
+                checked = build(sample, project)
+            except Exception as error:
+                self.done[sample.id] = error
+                raise
+            report = (project / ".check-report" / "latest.md").read_text(encoding="utf-8")
+            found = Built(project, checked, report, time.monotonic() - started)
+            self.done[sample.id] = found
+        if isinstance(found, Exception):
+            pytest.fail(f"{sample.id} did not build earlier in this run:\n{found}")
+        return found
+
+
+@pytest.fixture(scope="module")
+def builds(tmp_path_factory: pytest.TempPathFactory) -> Builds:
+    return Builds(tmp_path_factory.mktemp("samples"))
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize("sample", SAMPLES, ids=[s.id for s in SAMPLES])
-def test_sample(sample: Sample, tmp_path: Path) -> None:
-    project = tmp_path / sample.id
-    started = time.monotonic()
-    checked = build(sample, project)
-    took = time.monotonic() - started
+def test_sample(sample: Sample, builds: Builds, tmp_path: Path) -> None:
+    built = builds.get(sample)
+    project, checked, took = built.project, built.checked, built.took
     assert "All checks passed" in checked
 
-    report = (project / ".check-report" / "latest.md").read_text(encoding="utf-8")
-    rows = report_rows(report)
+    rows = report_rows(built.report)
     reported = {qid for qid, _, _ in rows}
     questions, comp = composition(sample, tmp_path / "unused")
     answered = {step.question_id for step in comp.steps}
@@ -196,8 +239,8 @@ def test_sample(sample: Sample, tmp_path: Path) -> None:
         assert (step.question_id, step.tool, "PASS") in rows, step
     for qid in KIT_CHECKS:
         assert any(r[0] == qid and r[2] == "PASS" for r in rows), qid
-    summary = SUMMARY.search(report)
-    assert summary is not None, report
+    summary = SUMMARY.search(built.report)
+    assert summary is not None, built.report
     assert summary.groups() == (str(len(rows)), "0", "0")
     print(f"{sample.id}: {checked.strip().splitlines()[-2]} in {took:.0f} s")
     assert_early_exit_fails(sample, project)
@@ -305,11 +348,6 @@ def one_check(project: Path, qid: str, tool: str) -> subprocess.CompletedProcess
     raise AssertionError(f"no {qid} {tool} line in checks.tsv")
 
 
-def stop_leftover_preview(project: Path) -> None:
-    """Stop a Vite preview that an interrupted Playwright run left on the port."""
-    run(project, "pkill", "-f", "vite preview --port 4173 --strictPort")
-
-
 def wait_for_old_preview(project: Path, seconds: float = 30) -> None:
     """Wait until no process named in Vite's lock files is left.
 
@@ -339,7 +377,6 @@ def assert_bent_run_fails(
     added = {name.replace("server/__package__", server): body for name, body in added.items()}
     for name, body in added.items():
         (project / name).write_text(body, encoding="utf-8")
-    stop_leftover_preview(project)
     wait_for_old_preview(project)
     done = one_check(project, qid, tool)
     output = done.stdout + done.stderr
@@ -352,7 +389,360 @@ def assert_bent_run_fails(
     )
 
 
+# --- The boundary checks of release 1.2.0: clean samples pass, planted violations fail ---
+
+NEW_CHECKS = ("CQ-8", "CQ-9", "RE-6", "SE-7")
+# What each failing check prints about a plant is in the log scripts/check links from its row.
+LOG_LINK = re.compile(r"\| \[output\]\((?P<log>[^)]+)\) \|$")
+
+
+def new_checks_for(sample: Sample) -> tuple[str, ...]:
+    """The new checks a sample runs: small projects get only SE-7 (settings in one place)."""
+    return NEW_CHECKS if sample.size == "full" else ("SE-7",)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("sample", SAMPLES, ids=[s.id for s in SAMPLES])
+def test_sample_clean_passes_new_checks(sample: Sample, builds: Builds) -> None:
+    built = builds.get(sample)
+    assert "All checks passed" in built.checked
+    rows = [row for row in report_rows(built.report) if row[0] in NEW_CHECKS]
+    # Each language profile runs each new check the sample's size gets, and each passes.
+    wanted = sorted(qid for qid in new_checks_for(sample) for _ in sample.languages)
+    assert sorted(qid for qid, _, _ in rows) == wanted, rows
+    assert all(result == "PASS" for _, _, result in rows), rows
+
+
+@dataclass(frozen=True)
+class Plant:
+    """A file that breaks one rule, written into a copy of a built sample.
+
+    `path` is from the sample's root. `shows` is what the failing check prints about it.
+    `needs` are files the plant relies on that break no rule by themselves, such as the
+    module whose inner file it imports.
+    """
+
+    language: str
+    path: str
+    content: str
+    shows: str
+    needs: tuple[tuple[str, str], ...] = ()
+
+
+# The sample each language's plants go into: the full ones that have that language.
+PLANT_SAMPLES = {"python": "full-python-and-web", "typescript": "full-web"}
+PY = "server/orders_app"
+TS = "web/src"
+PY_SCORING = (
+    (
+        f"{PY}/core/scoring/__init__.py",
+        'from orders_app.core.scoring.rules import WEIGHT\n\n__all__ = ["WEIGHT"]\n',
+    ),
+    (f"{PY}/core/scoring/rules.py", "WEIGHT = 1\n"),
+)
+TS_SCORING = (
+    (f"{TS}/core/scoring/index.ts", 'export { weight } from "./rules";\n'),
+    (f"{TS}/core/scoring/rules.ts", "export const weight = 1;\n"),
+)
+PLANTED: dict[str, tuple[Plant, ...]] = {
+    "CQ-9": (
+        Plant(
+            "python",
+            f"{PY}/core/geo.py",
+            "from requests import get\n\nFETCH = get\n",
+            "orders_app.core.geo -> requests",
+        ),
+        Plant(
+            "python",
+            f"{PY}/core/fetch.py",
+            "import requests.adapters as r\n\nADAPTER = r.HTTPAdapter\n",
+            "orders_app.core.fetch -> requests",
+        ),
+        # A package nobody listed in pyproject.toml, nor installed.
+        Plant(
+            "python",
+            f"{PY}/actions/quotes/__init__.py",
+            "import pricing_toolkit\n\nQUOTE = pricing_toolkit.quote\n",
+            "orders_app.actions.quotes -> pricing_toolkit",
+        ),
+        Plant(
+            "typescript",
+            f"{TS}/core/types.ts",
+            'import type { X } from "some-pkg";\n\nexport type Y = X;\n',
+            "src/core/types.ts → some-pkg",
+        ),
+        Plant(
+            "typescript",
+            f"{TS}/core/again.ts",
+            'export { x } from "some-pkg";\n',
+            "src/core/again.ts → some-pkg",
+        ),
+        # Installed (Vite brings it in), but not an approved UI package.
+        Plant(
+            "typescript",
+            f"{TS}/features/places/index.ts",
+            'import picomatch from "picomatch";\n\nexport const matches = picomatch("*.json");\n',
+            "src/features/places/index.ts → picomatch",
+        ),
+    ),
+    # One module imports another module's inner file instead of its front door.
+    "CQ-8": (
+        Plant(
+            "python",
+            f"{PY}/core/pipeline/__init__.py",
+            "from orders_app.core.scoring.rules import WEIGHT\n\nPIPELINE_WEIGHT = WEIGHT\n",
+            "orders_app.core.pipeline -> orders_app.core.scoring.rules",
+            PY_SCORING,
+        ),
+        Plant(
+            "typescript",
+            f"{TS}/core/pipeline/index.ts",
+            'import { weight } from "../scoring/rules";\n\nexport const pipelineWeight = weight;\n',
+            "src/core/pipeline/index.ts → src/core/scoring/rules.ts",
+            TS_SCORING,
+        ),
+    ),
+    # An adapter folder with only the real module: no stand-in, no swap tests.
+    "RE-6": (
+        Plant(
+            "python",
+            f"{PY}/adapters/maps/live.py",
+            '"""The maps adapter: finds places with the real map service."""\n\n\n'
+            "def find_place(address: str) -> tuple[float, float]:\n"
+            "    raise NotImplementedError(address)\n",
+            "adapter maps has no stand-in",
+        ),
+        Plant(
+            "typescript",
+            f"{TS}/adapters/maps/live.ts",
+            "/** The maps adapter: finds places with the real map service. */\n"
+            "export function findPlace(address: string): [number, number] {\n"
+            "  throw new Error(`not built yet: ${address}`);\n}\n",
+            "adapter maps has no stand-in",
+        ),
+    ),
+    # The core reads an environment variable itself.
+    "SE-7": (
+        Plant(
+            "python",
+            f"{PY}/core/keys.py",
+            'import os\n\nKEY = os.environ["KEY"]\n',
+            "orders_app/core/keys.py",
+        ),
+        Plant(
+            "typescript",
+            f"{TS}/core/keys.ts",
+            "export const key = import.meta.env.VITE_KEY;\n",
+            "src/core/keys.ts",
+        ),
+    ),
+}
+
+
+def plant_cases() -> list[Any]:
+    """One case per plant, named <id>-<language>, numbered when there are several."""
+    cases: list[Any] = []
+    for qid, plants in PLANTED.items():
+        for plant in plants:
+            same = [p for p in plants if p.language == plant.language]
+            name = f"{qid}-{plant.language}"
+            if len(same) > 1:
+                name += f"-{same.index(plant) + 1}"
+            cases.append(pytest.param(qid, plant, id=name))
+    return cases
+
+
+def keep_only_new_checks(project: Path, folder: str) -> None:
+    """Leave in .playbook/checks.tsv only the new checks that run in `folder`: the only ones
+    a file there can change. scripts/check then runs those and its own few quick checks."""
+    checks = project / ".playbook" / "checks.tsv"
+    lines = checks.read_text(encoding="utf-8").splitlines()
+    kept = [
+        line
+        for line in lines
+        if line.startswith("#")
+        or (line.split("\t")[0] in NEW_CHECKS and line.split("\t")[3] == folder)
+    ]
+    assert sorted(line.split("\t")[0] for line in kept if not line.startswith("#")) == sorted(
+        NEW_CHECKS
+    )
+    checks.write_text("\n".join(kept) + "\n", encoding="utf-8")
+
+
+def write_files(project: Path, files: tuple[tuple[str, str], ...]) -> None:
+    for name, text in files:
+        path = project / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+def new_check_results(project: Path) -> dict[str, tuple[str, str]]:
+    """Run scripts/check; for each new check, its row's result and the output it linked."""
+    run(project, "scripts/check")
+    report = project / ".check-report"
+    found: dict[str, tuple[str, str]] = {}
+    for line in (report / "latest.md").read_text(encoding="utf-8").splitlines():
+        row, link = ROW.match(line), LOG_LINK.search(line)
+        if row and link and row["id"] in NEW_CHECKS:
+            assert row["id"] not in found, line
+            found[row["id"]] = (row["result"], (report / link["log"]).read_text(encoding="utf-8"))
+    return found
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(("qid", "plant"), plant_cases())
+def test_sample_planted_violation_fails(
+    qid: str, plant: Plant, builds: Builds, tmp_path: Path
+) -> None:
+    sample = next(s for s in SAMPLES if s.id == PLANT_SAMPLES[plant.language])
+    project = tmp_path / sample.id
+    shutil.copytree(builds.get(sample).project, project, symlinks=True)
+    try:
+        keep_only_new_checks(project, plant.path.split("/", 1)[0])
+        if plant.needs:
+            write_files(project, plant.needs)
+            results = new_check_results(project)
+            # What the plant needs breaks no rule by itself.
+            assert {q: r for q, (r, _) in results.items()} == dict.fromkeys(NEW_CHECKS, "PASS")
+        write_files(project, ((plant.path, plant.content),))
+        results = new_check_results(project)
+        wanted = {q: "FAIL" if q == qid else "PASS" for q in NEW_CHECKS}
+        assert {q: r for q, (r, _) in results.items()} == wanted, results
+        # It fails on the plant, with its own question's message (the log's first line is
+        # the command, which names no question).
+        output = results[qid][1].split("\n", 1)[1]
+        assert plant.shows in output, output
+        assert qid in output, output
+    finally:
+        shutil.rmtree(project)
+
+
+# --- Release 1.3.0: the check before a push, and the list of what works ---
+
+LOCAL_SAMPLES = [s for s in SAMPLES if s.id in ("small-python", "full-python-and-web")]
+local_samples = pytest.mark.parametrize("sample", LOCAL_SAMPLES, ids=[s.id for s in LOCAL_SAMPLES])
+WHAT_WORKS = "docs/what-works.md"
+LISTED = "server/tests/test_adds_up.py"
+LISTED_TEST = "def test_adds_up() -> None:\n    total = 1 + 1\n    assert total == 2\n"
+LISTED_ROW = f"| Adding | The total | `{LISTED}` | 2026-12-29 |\n"
+
+
+def commit(project: Path, subject: str) -> None:
+    must_pass(project, "git", "add", "-A")
+    must_pass(project, "git", "commit", "-q", "-m", f"{subject}\n\nBuilt-with: claude\n")
+
+
+def ready_copy(built: Built, folder: Path) -> Path:
+    """A copy of a built sample whose lock files are committed, as `playbook init` asks."""
+    shutil.copytree(built.project, folder, symlinks=True)
+    commit(folder, "chore: add the lock files the first setup made")
+    return folder
+
+
+@pytest.fixture
+def copied(sample: Sample, builds: Builds, tmp_path: Path) -> Iterator[Path]:
+    """A copy of the built sample on a new branch, with main as GitHub has it."""
+    project = ready_copy(builds.get(sample), tmp_path / sample.id)
+    must_pass(project, "git", "update-ref", "refs/remotes/origin/main", "main")
+    must_pass(project, "git", "switch", "-q", "-c", "change")
+    yield project
+    shutil.rmtree(project)
+
+
+def list_a_feature(project: Path) -> None:
+    """Commit an approved feature and its test, and make that commit main."""
+    listed = project / WHAT_WORKS
+    text = listed.read_text(encoding="utf-8")
+    write_files(project, ((LISTED, LISTED_TEST), (WHAT_WORKS, text + LISTED_ROW)))
+    commit(project, "feat: add up")
+    must_pass(project, "git", "update-ref", "refs/remotes/origin/main", "HEAD")
+
+
+@pytest.mark.slow
+@local_samples
+def test_sample_failing_test_stops_the_push(copied: Path) -> None:
+    failing = "server/tests/test_zz_fails.py"
+    write_files(
+        copied, ((LISTED, LISTED_TEST), (failing, "def test_no() -> None:\n    assert 0\n"))
+    )
+    commit(copied, "test: add a test that fails")
+    stopped = run(copied, "scripts/push-check")
+    output = stopped.stdout + stopped.stderr
+    assert stopped.returncode == 1, output[-6000:]
+    assert "\nFAIL RE-2 " in output, output[-6000:]
+    assert output.rstrip().endswith(
+        "Push stopped: fix what failed above, commit, then push again."
+    ), output[-6000:]
+
+    (copied / failing).unlink()
+    commit(copied, "test: take the failing test out")
+    passed = must_pass(copied, "scripts/push-check")
+    assert "\nPASS RE-2 " in passed, passed[-6000:]
+    assert passed.rstrip().endswith("All checks passed"), passed[-6000:]
+    again = must_pass(copied, "scripts/push-check")
+    assert again == "Already checked: this commit passed every check.\n"
+
+
+@pytest.mark.slow
+@local_samples
+def test_sample_deleted_listed_test_fails_re7(copied: Path) -> None:
+    list_a_feature(copied)
+    check = ("scripts/check", "--base", "origin/main")
+    assert "\nPASS RE-7 " in must_pass(copied, *check)
+    (copied / LISTED).unlink()
+    commit(copied, "test: delete a test")
+    done = run(copied, *check)
+    output = done.stdout + done.stderr
+    assert done.returncode == 1, output[-6000:]
+    failed = [line for line in output.splitlines() if line.startswith("FAIL ")]
+    assert failed == ["FAIL RE-7 what-works"], output[-6000:]
+    assert f"Adding names {LISTED}, which does not exist" in output, output[-6000:]
+
+
+@pytest.mark.slow
+@local_samples
+def test_sample_line_removed_from_listed_test_is_careful(copied: Path) -> None:
+    list_a_feature(copied)
+    weaker = LISTED_TEST.replace("    assert total == 2\n", "")
+    write_files(copied, ((LISTED, weaker),))
+    commit(copied, "test: check less")
+    lane = ("scripts/py", "scripts/playbook_check.py", "lane", "--base", "origin/main")
+    assert must_pass(copied, *lane) == (
+        f"Careful: touches what works ({LISTED}). Changes tests that already existed: {LISTED}.\n"
+    )
+
+
+@pytest.mark.slow
+def test_sample_cloud_session_switches_the_checks_on(builds: Builds, tmp_path: Path) -> None:
+    """In a fresh copy, as a cloud session starts from; nothing git tracks changes."""
+    sample = next(s for s in SAMPLES if s.id == "small-python")
+    project = ready_copy(builds.get(sample), tmp_path / sample.id)
+    fresh = tmp_path / "fresh"
+    must_pass(tmp_path, "git", "clone", "-q", str(project), str(fresh))
+    hooks = [fresh / ".git" / "hooks" / name for name in ("pre-commit", "commit-msg", "pre-push")]
+    assert not any(hook.exists() for hook in hooks)
+    started = must_pass(fresh, "env", "CLAUDE_CODE_REMOTE=true", "scripts/cloud-start")
+    assert started == "The automatic checks are on.\n"
+    assert all(hook.is_file() for hook in hooks)
+    assert must_pass(fresh, "git", "status", "--porcelain") == ""
+
+
 # --- The samples workflow (fast) ---
+
+
+def test_waiting_for_an_old_preview_ends_only_when_its_process_is_cleared(tmp_path: Path) -> None:
+    wait_for_old_preview(tmp_path)  # no lock folder: nothing to wait for
+    lock = tmp_path / "web" / "node_modules" / ".vite" / "lock" / "a.json"
+    lock.parent.mkdir(parents=True)
+    # Dead but not yet cleared: this test is its parent and has not asked for its exit code.
+    dead = subprocess.Popen([sys.executable, "-c", ""], stdout=subprocess.PIPE)  # noqa: S603
+    assert dead.stdout is not None
+    dead.stdout.read()
+    lock.write_text(json.dumps({"pid": dead.pid}), encoding="utf-8")
+    with pytest.raises(AssertionError, match="is still there"):
+        wait_for_old_preview(tmp_path, seconds=0.2)
+    dead.communicate()
+    wait_for_old_preview(tmp_path, seconds=0.2)
 
 
 def samples_workflow() -> dict[Any, Any]:
@@ -365,7 +755,7 @@ def test_samples_workflow_triggers_pins_and_runs_the_slow_samples() -> None:
     flow = samples_workflow()
     # YAML 1.1 reads the key `on` as true.
     triggers = cast(dict[str, Any], flow.get("on", flow.get(True)))
-    assert triggers["schedule"] == [{"cron": "17 3 * * *"}]
+    assert triggers["schedule"] == [{"cron": "17 3 * * 1"}]
     assert triggers["push"] == {"tags": ["v*"]}
     assert "workflow_dispatch" in triggers
     assert set(triggers) == {"schedule", "push", "workflow_dispatch"}
@@ -398,18 +788,3 @@ def test_samples_workflow_passes_the_workflow_check() -> None:
         check=False,
     )
     assert done.returncode == 0, done.stdout + done.stderr
-
-
-def test_waiting_for_an_old_preview_ends_only_when_its_process_is_cleared(tmp_path: Path) -> None:
-    wait_for_old_preview(tmp_path)  # no lock folder: nothing to wait for
-    lock = tmp_path / "web" / "node_modules" / ".vite" / "lock" / "a.json"
-    lock.parent.mkdir(parents=True)
-    # Dead but not yet cleared: this test is its parent and has not asked for its exit code.
-    dead = subprocess.Popen([sys.executable, "-c", ""], stdout=subprocess.PIPE)  # noqa: S603
-    assert dead.stdout is not None
-    dead.stdout.read()
-    lock.write_text(json.dumps({"pid": dead.pid}), encoding="utf-8")
-    with pytest.raises(AssertionError, match="is still there"):
-        wait_for_old_preview(tmp_path, seconds=0.2)
-    dead.communicate()
-    wait_for_old_preview(tmp_path, seconds=0.2)

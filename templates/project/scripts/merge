@@ -3,6 +3,7 @@
 # Works on macOS bash 3.2 and Linux.
 #
 #   scripts/merge <pr-number> [<pr-number>...]
+#   scripts/merge --backup <pr-number>
 #
 # It always makes a merge commit, which keeps each commit's own message, so every
 # commit CI checked on the pull request reaches main unchanged, Built-with trailer
@@ -30,12 +31,26 @@
 # If anything is not fine, or it cannot tell, or gh fails, it prints one line saying why,
 # merges nothing more and exits 1. With several pull requests it stops at the first one it
 # cannot merge. Wrong arguments exit 2.
+#
+# --backup is for when GitHub has no minutes. AI agents use it only after the owner says
+# "backup merge". It takes one pull request, from a branch in this repo, and asks for all of
+# the above but one thing: instead of having passed, the checks that did not pass must never
+# have started, and GitHub must say that is because of payments or the spending limit. That
+# goes for every attempt, so a re-run cannot hide a failure. A check that ran and failed, or
+# one it cannot tell about, is refused. Only then does it make a fresh copy in a temporary
+# folder, with the pull request merged into the latest base branch, and run that copy's setup
+# and full check. If both pass, it asks GitHub about the checks again. If they still never
+# started and nothing moved meanwhile, it asks GitHub to merge, says in the merge message
+# where the check ran, and opens an issue to check main again on GitHub. If it merged but
+# could not open an issue, it exits 3. Every run, backup or not, first names the open issues
+# of that kind.
 set -u
 
 cd "$(dirname "$0")/.." || exit 1
 
 usage() {
   printf 'usage: scripts/merge <pr-number> [<pr-number>...]\n'
+  printf '       scripts/merge --backup <pr-number>\n'
 }
 
 # bad_usage MESSAGE: say what is wrong with the arguments, then stop with exit 2.
@@ -56,8 +71,15 @@ refuse() {
 # (bash 3.2 has no arrays worth relying on). Every one is checked before GitHub is asked
 # about any of them.
 prs=""
+backup=no
 while [ $# -gt 0 ]; do
   case "$1" in
+    --backup)
+      if [ "$backup" = yes ] || [ -n "$prs" ]; then
+        bad_usage "--backup comes once, before the pull request number"
+      fi
+      backup=yes
+      ;;
     -h | --help)
       usage
       exit 0
@@ -76,6 +98,9 @@ done
 prs=${prs# }
 
 [ -n "$prs" ] || bad_usage "give the pull request number"
+case "$backup $prs" in
+  "yes "*" "*) bad_usage "--backup takes one pull request at a time" ;;
+esac
 
 # github_repo URL: print owner/repo for a GitHub remote address, or nothing.
 github_repo() {
@@ -158,6 +183,31 @@ sha() {
     *[!0-9a-f]* | '') return 1 ;;
   esac
   [ ${#1} -eq 40 ]
+}
+
+# What the title of an issue to check main again on GitHub starts with (see open_recheck).
+RECHECK="Re-check main on GitHub"
+
+# remind_of_rechecks: name each open issue that says main still needs its GitHub check. Only
+# the number is printed, never the title, which anyone may write. GitHub lists pull requests
+# as issues too, with a pull_request key ("List repository issues",
+# https://docs.github.com/en/rest/issues/issues#list-repository-issues, checked 2026-12-29).
+# If it cannot look, it says so and carries on.
+remind_of_rechecks() {
+  if ! open=$(gh api --paginate "repos/$repo/issues?state=open&per_page=100" \
+    --jq ".[] | select(.pull_request == null and ((.title // \"\") | startswith(\"$RECHECK\"))) | .number | tostring" 2>"$errors"); then
+    said=$(tail -n 1 "$errors")
+    printf 'Could not look for an open re-check issue (gh said: %s). Carrying on.\n' "${said:-nothing}" >&2
+    return 0
+  fi
+  for issue in $open; do
+    if digits "$issue"; then
+      printf 'Reminder: main still needs its GitHub check (issue #%s).\n' "$issue"
+    else
+      printf 'Could not look for an open re-check issue (GitHub gave an unexpected answer). Carrying on.\n' >&2
+      return 0
+    fi
+  done
 }
 
 # due_date: tomorrow's date (UTC) as YYYY-MM-DD. The first form is macOS's date, the
@@ -246,6 +296,10 @@ lane_of() {
   fi
 }
 
+# clean: a jq filter that puts a space for each control or invisible character. Anyone can
+# name a branch or a check, and such a character could change what the owner's screen shows.
+CLEAN='def clean: tostring | gsub("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]"; " "); '
+
 # read_pull PR: print what GitHub says about the pull request, one value per line (see step 1
 # below). GitHub answers mergeable: null while it is still working out whether the pull
 # request can be merged, which happens right after another one lands; then this asks again,
@@ -256,7 +310,7 @@ read_pull() {
   tries=0
   while :; do
     answer=$(ask "read pull request #$1" api "repos/$repo/pulls/$1" \
-      --jq '(.state | tostring), (if .mergeable == true then "yes" elif .mergeable == null then "unknown" else "no" end), (.head.sha | tostring), (.base.sha | tostring), ((.base.ref // "") | tostring | gsub("[\r\n]"; " ")), ((.head.ref // "") | tostring | gsub("[\r\n]"; " ")), ([(.labels // [])[] | (.name // "") | ascii_downcase | select(IN("lane:quick", "lane:normal", "lane:careful", "emergency"))] | unique | join(",")), ((.title // "") | tostring | gsub("[\r\n]"; " "))') || exit 1
+      --jq "$CLEAN"'(.state | clean), (if .mergeable == true then "yes" elif .mergeable == null then "unknown" else "no" end), (.head.sha | tostring), (.base.sha | tostring), ((.base.ref // "") | clean), ((.head.ref // "") | clean), ([(.labels // [])[] | (.name // "") | ascii_downcase | select(IN("lane:quick", "lane:normal", "lane:careful", "emergency"))] | unique | join(",")), ((.title // "") | clean), (if (.head.repo.id | type) == "number" and .head.repo.id == .base.repo.id then "yes" else "no" end)') || exit 1
     if [ "$(line 1 "$answer")" != open ] || [ "$(line 2 "$answer")" != unknown ] || [ "$tries" -ge 5 ]; then
       printf '%s' "$answer"
       return 0
@@ -264,6 +318,248 @@ read_pull() {
     tries=$((tries + 1))
     sleep 3
   done
+}
+
+# The counts at the top of the answer about a commit's check runs: line 1 is total_count, line
+# 2 the runs read, line 3 how many are not finished or did not pass (these are "bad").
+COUNT_RUNS="$CLEAN"'def bad: .status != "completed" or ((.conclusion // "") | IN("success", "skipped", "neutral") | not); (.total_count | tostring), (.check_runs | length | tostring), ([.check_runs[] | select(bad)] | length | tostring), '
+# For a normal merge, line 4 says what is wrong with the first bad run. It does not ask whether
+# GitHub ever started it, so it names both ways on.
+FIRST_BAD_RUN='(first(.check_runs[] | select(bad)) | "the check \"\(.name | clean)\" " + (if .status != "completed" then "has not finished yet (\(.status | clean)); try again when it has" elif (.conclusion // "") == "" then "finished with no result" else "ended \(.conclusion | clean); fix it, push, and try again. Or, if GitHub never started it, see \"backup merge\" in the merge skill" end))'
+# For a backup, each bad or skipped run gets a line: its id, status, conclusion and app, each
+# made one word, whether its name is exactly "check", and its name, clean and with no backticks.
+EVERY_BAD_RUN='def word: (. // "") | tostring | gsub("[^A-Za-z0-9_-]"; "?") | if . == "" then "none" else . end; (.check_runs[] | select(bad or .conclusion == "skipped") | "\(.id | word) \(.status | word) \(.conclusion | word) \(.app.slug | word) \(if .name == "check" then "yes" else "no" end) \((.name // "") | clean | gsub("`"; ""))")'
+
+# read_runs QUERY LINES: print what GitHub says about the check runs on commit $head: the
+# COUNT_RUNS lines, then those of the filter LINES. Refuse if there are none, if not all of
+# them could be read, or if the answer makes no sense.
+read_runs() {
+  found=$(ask "list the checks on commit $short" api "repos/$repo/commits/$head/check-runs?$1" \
+    --jq "$COUNT_RUNS$2") || exit 1
+  total=$(line 1 "$found")
+  read_count=$(line 2 "$found")
+  if ! digits "$total" || ! digits "$read_count" || ! digits "$(line 3 "$found")"; then
+    refuse "GitHub gave an unexpected answer about the checks on commit $short."
+  fi
+  if [ "$total" -eq 0 ] || [ "$read_count" -eq 0 ]; then
+    refuse "no checks have run on commit $short yet; wait for CI to start, then try again."
+  fi
+  if [ "$total" -gt "$read_count" ]; then
+    refuse "commit $short has $total checks but only $read_count could be read; check them on GitHub."
+  fi
+  printf '%s' "$found"
+}
+
+# How GitHub's message starts when it never started a job because of payments or the
+# spending limit (GitHub's wording as of December 2026).
+NEVER_STARTED="The job was not started because recent account payments have failed or your spending limit needs to be increased."
+
+# why_not_passed ID: work out why the finished GitHub Actions check ID ended in failure. It
+# prints one word: "blocked" (GitHub never started it, for the reason above), "failed" (it ran)
+# or "unknown". A workflow can write its own annotations, so the message alone proves nothing:
+# the check must also be a job in which not one step ran. A GitHub Actions check's id is its
+# job's id; a check made any other way has no job, and is "unknown".
+# "Get a job for a workflow run" (GET /repos/{owner}/{repo}/actions/jobs/{job_id}),
+# https://docs.github.com/en/rest/actions/workflow-jobs, and "List check run annotations"
+# (GET /repos/{owner}/{repo}/check-runs/{check_run_id}/annotations),
+# https://docs.github.com/en/rest/checks/runs, both checked 2026-12-29.
+why_not_passed() {
+  if ! digits "$1" ||
+    ! job=$(gh api "repos/$repo/actions/jobs/$1" \
+      --jq '(.id | tostring), (.steps | if type == "array" then length else "unknown" end | tostring)' 2>"$errors") ||
+    [ "$(line 1 "$job")" != "$1" ] || ! digits "$(line 2 "$job")"; then
+    printf 'unknown'
+  elif [ "$(line 2 "$job")" -ne 0 ]; then
+    printf 'failed'
+  elif said_so=$(gh api "repos/$repo/check-runs/$1/annotations?per_page=100" \
+    --jq "any(.[]; (.message // \"\") | tostring | startswith(\"$NEVER_STARTED\"))" 2>"$errors") &&
+    [ "$said_so" = true ]; then
+    printf 'blocked'
+  else
+    printf 'unknown'
+  fi
+}
+
+# add_name LIST NAME: print LIST with NAME added in backticks, unless it is there already.
+add_name() {
+  case "$1" in
+    *"\`$2\`"*) printf '%s' "$1" ;;
+    *) printf '%s' "${1:+$1, }\`$2\`" ;;
+  esac
+}
+
+# blocked_by_billing RUNS ALL: return only if every check that did not pass was never started,
+# because of payments or the spending limit, and the one named "check" is among them; refuse
+# otherwise. RUNS is GitHub's answer about the latest attempt of each check, and ALL about
+# every attempt: a re-run that never started must not hide an earlier attempt that failed. Both
+# are read through EVERY_BAD_RUN. It sets never_ran, a sentence naming the checks whose latest
+# attempt never started, and those GitHub skipped.
+blocked_by_billing() {
+  if [ "$(line 3 "$1")" -eq 0 ]; then
+    refuse "GitHub ran its checks, so use a normal merge: scripts/merge $pr."
+  fi
+  printf '%s\n' "$1" | sed '1,3d' >"$tmp/latest-runs"
+  printf '%s\n' "$2" | sed '1,3d' | cat "$tmp/latest-runs" - | awk '!seen[$0]++' >"$tmp/all-runs"
+  while read -r id run_status conclusion app is_check name; do
+    if [ "$run_status" != completed ]; then
+      refuse "the check \"$name\" has not finished yet ($run_status); try again when it has."
+    fi
+    why=unknown
+    case "$app $conclusion" in
+      *" skipped") continue ;;
+      "github-actions failure") why=$(why_not_passed "$id" </dev/null) ;;
+      *" failure" | *" timed_out") why=failed ;;
+    esac
+    case "$why" in
+      blocked) ;;
+      failed) refuse "the check \"$name\" really failed, so a backup merge is not allowed. Fix it first." ;;
+      *) refuse "could not tell why the check \"$name\" did not pass, so a backup merge is not allowed." ;;
+    esac
+  done <"$tmp/all-runs"
+
+  main_check=no
+  blocked_names=""
+  skipped_names=""
+  while read -r id run_status conclusion app is_check name; do
+    if [ "$conclusion" = skipped ]; then
+      skipped_names=$(add_name "$skipped_names" "$name")
+      continue
+    fi
+    blocked_names=$(add_name "$blocked_names" "$name")
+    [ "$is_check" = no ] || main_check=yes
+  done <"$tmp/latest-runs"
+  if [ "$main_check" != yes ]; then
+    refuse "the check named \"check\" is not one of those GitHub never started, so a backup merge is not allowed."
+  fi
+  never_ran="GitHub never started: $blocked_names.${skipped_names:+ It skipped: $skipped_names.}"
+}
+
+# github_checks: refuse unless GitHub's checks on commit $head allow the merge.
+github_checks() {
+  # The check runs: at least one, all read, all finished, none failed. For a backup: each one
+  # that did not pass was never started. GitHub answers with the latest attempt of each check
+  # unless told filter=all ("List check runs for a Git reference",
+  # https://docs.github.com/en/rest/checks/runs, checked 2026-12-29).
+  if [ "$backup" = yes ]; then
+    runs=$(read_runs "per_page=100" "$EVERY_BAD_RUN") || exit 1
+    every_attempt=$(read_runs "filter=all&per_page=100" "$EVERY_BAD_RUN") || exit 1
+    blocked_by_billing "$runs" "$every_attempt"
+  else
+    runs=$(read_runs "per_page=100" "$FIRST_BAD_RUN") || exit 1
+    if [ "$(line 3 "$runs")" -ne 0 ]; then
+      first=$(line 4 "$runs")
+      refuse "${first:-a check has not finished or did not pass}."
+    fi
+  fi
+
+  # The commit statuses (an older kind of check): if there are any, all must be success.
+  combined=$(ask "read the commit statuses on commit $short" api "repos/$repo/commits/$head/status" \
+    --jq "$CLEAN"'(.state | clean), (.total_count | tostring)') || exit 1
+  combined_state=$(line 1 "$combined")
+  statuses=$(line 2 "$combined")
+  if ! digits "$statuses"; then
+    refuse "GitHub gave an unexpected answer about the commit statuses on commit $short."
+  fi
+  if [ "$statuses" -gt 0 ] && [ "$combined_state" != "success" ]; then
+    refuse "the commit statuses on commit $short say $combined_state, not success."
+  fi
+}
+
+# git_alone ARGS...: run git without the owner's own settings, attributes, hooks or commit
+# signing, so the throwaway merge in the fresh copy comes out as it would for anyone else, as
+# GitHub's does. (git 2.32 and later read GIT_CONFIG_GLOBAL and GIT_CONFIG_SYSTEM: "can be set
+# to /dev/null to skip reading configuration files", https://git-scm.com/docs/git, checked
+# 2026-12-29.) The files are checked out this way too, so the merge does not see them as changed.
+git_alone() {
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_ATTR_NOSYSTEM=1 \
+    git -c core.attributesFile=/dev/null -c core.hooksPath=/dev/null -c commit.gpgsign=false \
+    -c user.name="Backup check" -c user.email="backup-check@example.invalid" "$@"
+}
+
+# make_fresh_copy PR TIP HEAD: in the empty folder this runs in, make a copy of the project at
+# TIP, the latest commit of the base branch, with HEAD, the pull request's, merged into it.
+make_fresh_copy() {
+  if ! git_alone init -q . 2>"$errors" ||
+    ! git fetch --quiet "$project" "+refs/playbook/base:refs/remotes/origin/$base_ref" \
+      "+refs/playbook/pr-$1:refs/playbook/pr-$1" 2>"$errors" ||
+    [ "$(git rev-parse --verify --quiet "refs/remotes/origin/$base_ref^{commit}")" != "$2" ] ||
+    ! git_alone checkout --quiet --detach "$2" 2>"$errors"; then
+    said=$(tail -n 1 "$errors")
+    refuse "could not make a fresh copy of the project (${said:-git gave no reason})."
+  fi
+  if ! git_alone merge --quiet --no-ff -m "Merge pull request #$1 (backup check)" "$3" >"$errors" 2>&1; then
+    if [ -n "$(git ls-files --unmerged)" ]; then
+      refuse "pull request #$1 has a conflict with $base_ref; update its branch first."
+    fi
+    said=$(tail -n 1 "$errors")
+    refuse "could not merge pull request #$1 into $base_ref in a fresh copy (${said:-git gave no reason})."
+  fi
+  if [ "$(git log -1 --format=%P)" != "$2 $3" ]; then
+    refuse "the fresh copy is not pull request #$1 merged into the latest $base_ref."
+  fi
+}
+
+# backup_check PR TIP HEAD: run the project's setup and full check on the pull request merged
+# into the base branch, in a fresh copy, and refuse unless both pass. This runs the pull
+# request's own code on this computer, so it comes after every check that only reads. GitHub
+# tokens, an active Python environment and the variables git gives its hooks stay out of it.
+backup_check() {
+  project=$PWD
+  mkdir "$tmp/fresh-copy" || refuse "could not make a temporary folder."
+  printf '#%s: running the full check here, in a fresh copy. This can take several minutes.\n' "$1"
+  (
+    # shellcheck disable=SC2046
+    unset $(git rev-parse --local-env-vars)
+    unset GH_TOKEN GITHUB_TOKEN VIRTUAL_ENV
+    cd "$tmp/fresh-copy" || refuse "could not open the fresh copy."
+    make_fresh_copy "$1" "$2" "$3"
+    # As in CI, nobody commits here, so there is no need to say that the hooks are off.
+    PLAYBOOK_SETUP_CI=1
+    export PLAYBOOK_SETUP_CI
+    if ! scripts/setup --ci </dev/null || ! scripts/check --base "origin/$base_ref" </dev/null; then
+      refuse "the full check failed in a fresh copy (above). Nothing was merged."
+    fi
+  ) || exit 1
+}
+
+# nothing_moved PR TIP HEAD: refuse unless the pull request is still open, at HEAD and aimed at
+# the same branch, and that branch is still at TIP.
+nothing_moved() {
+  now=$(ask "read pull request #$1 again" api "repos/$repo/pulls/$1" \
+    --jq '(.state | tostring), (.head.sha | tostring), ((.base.ref // "") | tostring | gsub("[\r\n]"; " "))') || exit 1
+  if ! git fetch --quiet --end-of-options origin "+refs/heads/$base_ref:refs/playbook/base" 2>"$errors"; then
+    said=$(tail -n 1 "$errors")
+    refuse "could not fetch $base_ref again after the check (${said:-git gave no reason})."
+  fi
+  if [ "$now" != "open"$'\n'"$3"$'\n'"$base_ref" ] ||
+    [ "$(git rev-parse --verify --quiet "refs/playbook/base^{commit}")" != "$2" ]; then
+    refuse "main or the pull request changed while the check ran; try again."
+  fi
+}
+
+# open_recheck PR HEAD MERGE_COMMIT: after a backup merge, open the issue that says main still
+# needs its check on GitHub, and names the checks that never ran (never_ran). If that fails,
+# say what to do by hand and return 1.
+open_recheck() {
+  recheck_title="$RECHECK: #$1 was merged with a backup check"
+  landed="the commit $2"
+  if sha "$3"; then
+    landed="$landed, merged as $3"
+  fi
+  why=""
+  if ! issue=$(gh api -X POST "repos/$repo/issues" -f "title=$recheck_title" \
+    -f "body=Pull request #$1 (https://github.com/$repo/pull/$1) was merged with a backup check: GitHub had no minutes and never started its own checks, so the full check ran in a fresh copy on a computer instead. It is $landed. $never_ran When GitHub runs checks again, re-run them on \`$base_ref\`. If they pass, close this issue. If they fail, fix \`$base_ref\` before anything else." \
+    --jq '.number | tostring' 2>"$errors"); then
+    why=$(tail -n 1 "$errors")
+    why=${why:-gh gave no reason}
+  elif ! digits "$issue"; then
+    why="GitHub gave an unexpected answer"
+  fi
+  if [ -n "$why" ]; then
+    printf 'Merged #%s, but could not open the re-check issue: %s. Open one by hand: %s. When GitHub runs checks again, re-run them on %s; if they fail, fix %s before anything else.\n' "$1" "$why" "$recheck_title" "$base_ref" "$base_ref" >&2
+    return 1
+  fi
+  printf '#%s: opened issue #%s: %s still needs its check on GitHub.\n' "$1" "$issue" "$base_ref"
 }
 
 # merge_one PR: check one pull request and merge it, or refuse (which ends the subshell
@@ -274,7 +570,8 @@ merge_one() {
   # 1. The pull request: open, mergeable (the JSON value true, nothing else), its latest
   #    (head) commit, the commit it merges into (base), the two branch names, the labels
   #    that matter (only the four the lane check knows, so a label with a comma in its name
-  #    cannot add another) and the title (any line break turned into a space).
+  #    cannot add another), the title and whether its branch is in this repo ("no" for a
+  #    fork, or if GitHub does not say). The names and the title are clean (see CLEAN).
   pull=$(read_pull "$pr") || exit 1
   state=$(line 1 "$pull")
   mergeable=$(line 2 "$pull")
@@ -284,6 +581,7 @@ merge_one() {
   head_ref=$(line 6 "$pull")
   labels=$(line 7 "$pull")
   title=$(line 8 "$pull")
+  same_repo=$(line 9 "$pull")
   if [ "$state" != "open" ]; then
     refuse "pull request #$pr is $state, not open."
   fi
@@ -296,6 +594,9 @@ merge_one() {
     refuse "GitHub gave an unexpected head commit for pull request #$pr."
   fi
   short=${head%"${head#???????}"}
+  if [ "$backup" = yes ] && [ "$same_repo" != yes ]; then
+    refuse "the branch of pull request #$pr is in another repo (a copy, or one that was deleted). A backup merge would run its code on this computer, so it is not allowed. Wait until GitHub can check it."
+  fi
 
   # Branch names are used as git arguments below; one that starts with "-" would be read
   # as an option, so stop before any git command.
@@ -306,39 +607,8 @@ merge_one() {
     -*) refuse "the branch name \"$head_ref\" starts with \"-\", which git would read as an option." ;;
   esac
 
-  # 2. The check runs on that commit: at least one, all read, all finished, none failed.
-  #    The verdict is worked out inside the filter: line 1 is total_count, line 2 the runs
-  #    read, line 3 how many are not finished or did not pass, line 4 the first such run.
-  runs=$(ask "list the checks on commit $short" api "repos/$repo/commits/$head/check-runs?per_page=100" \
-    --jq 'def bad: .status != "completed" or ((.conclusion // "") | IN("success", "skipped", "neutral") | not); (.total_count | tostring), (.check_runs | length | tostring), ([.check_runs[] | select(bad)] | length | tostring), (first(.check_runs[] | select(bad)) | "the check \"\(.name)\" " + (if .status != "completed" then "has not finished yet (\(.status)); try again when it has" elif (.conclusion // "") == "" then "finished with no result" else "ended \(.conclusion); fix it, push, and try again" end))') || exit 1
-  total=$(line 1 "$runs")
-  read_count=$(line 2 "$runs")
-  failing=$(line 3 "$runs")
-  if ! digits "$total" || ! digits "$read_count" || ! digits "$failing"; then
-    refuse "GitHub gave an unexpected answer about the checks on commit $short."
-  fi
-  if [ "$total" -eq 0 ] || [ "$read_count" -eq 0 ]; then
-    refuse "no checks have run on commit $short yet; wait for CI to start, then try again."
-  fi
-  if [ "$total" -gt "$read_count" ]; then
-    refuse "commit $short has $total checks but only $read_count could be read; check them on GitHub."
-  fi
-  if [ "$failing" -ne 0 ]; then
-    first=$(line 4 "$runs")
-    refuse "${first:-a check has not finished or did not pass}."
-  fi
-
-  # 3. The commit statuses (an older kind of check): if there are any, all must be success.
-  combined=$(ask "read the commit statuses on commit $short" api "repos/$repo/commits/$head/status" \
-    --jq '(.state | tostring), (.total_count | tostring)') || exit 1
-  combined_state=$(line 1 "$combined")
-  statuses=$(line 2 "$combined")
-  if ! digits "$statuses"; then
-    refuse "GitHub gave an unexpected answer about the commit statuses on commit $short."
-  fi
-  if [ "$statuses" -gt 0 ] && [ "$combined_state" != "success" ]; then
-    refuse "the commit statuses on commit $short say $combined_state, not success."
-  fi
+  # 2 and 3. The check runs and the commit statuses on that commit.
+  github_checks
 
   # 4. The lane. Fetch the pull request's commits and the base branch, then ask the checker
   #    that is in the base branch's latest commit (not the pull request's own copy, which the
@@ -376,6 +646,8 @@ merge_one() {
     if ! cmp -s "$tmp/merge" scripts/merge; then
       refuse "scripts/merge here differs from $base_ref's copy: switch to an up-to-date $base_ref (git switch $base_ref && git pull --ff-only) and run it again."
     fi
+  elif [ "$backup" = yes ]; then
+    refuse "$base_ref has no scripts/merge to compare this copy with, so a backup merge is not allowed."
   fi
   lane_of "$pr" "$tip" "$head" "$labels"
   printf '#%s: %s\n' "$pr" "$lane_sentence"
@@ -399,6 +671,16 @@ merge_one() {
     urgent=yes
   fi
 
+  # For a backup, the full check runs here. Everything above only read; this runs the pull
+  # request's code.
+  if [ "$backup" = yes ]; then
+    printf '#%s: %s\n' "$pr" "$never_ran"
+    backup_check "$pr" "$tip" "$head"
+    # That took minutes, so ask GitHub again, just before the merge.
+    github_checks
+    nothing_moved "$pr" "$tip" "$head"
+  fi
+
   # 7. Merge with a merge commit, naming the commit that was checked: GitHub refuses if the
   #    branch has moved since. The commit's message ends with the lane line, which the lane
   #    check reads later (it reads the last "Lane:" line); the title has had its line
@@ -406,15 +688,27 @@ merge_one() {
   #    commit_title and commit_message are fields of GitHub's "Merge a pull request"
   #    (PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge); confirmed in the REST docs,
   #    https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request, on 2026-12-14.
-  message="$title"$'\n\n'"Lane: $recorded"
+  checked=""
+  confirm='.merged == true'
+  if [ "$backup" = yes ]; then
+    checked=$'Checked: full check in a fresh copy, because GitHub had no minutes\n'
+    confirm='(.merged == true), ((.sha // "") | tostring)'
+  fi
+  message="$title"$'\n\n'"${checked}Lane: $recorded"
   merged=$(ask "merge pull request #$pr" api -X PUT "repos/$repo/pulls/$pr/merge" \
     -f "merge_method=merge" -f "sha=$head" \
     -f "commit_title=Merge pull request #$pr from $head_ref" \
-    -f "commit_message=$message" --jq '.merged == true') || exit 1
-  if [ "$merged" != "true" ]; then
+    -f "commit_message=$message" --jq "$confirm") || exit 1
+  if [ "$(line 1 "$merged")" != "true" ]; then
     refuse "GitHub did not confirm the merge of pull request #$pr; look at it on GitHub."
   fi
-  printf 'Merged pull request #%s (merge commit, lane %s, checked commit %s). CI now runs again on main; if it fails, it opens an issue.\n' "$pr" "$recorded" "$short"
+  recheck_failed=no
+  if [ "$backup" = yes ]; then
+    printf 'Merged pull request #%s (merge commit, lane %s, checked commit %s, backup check on this computer).\n' "$pr" "$recorded" "$short"
+    open_recheck "$pr" "$head" "$(line 2 "$merged")" || recheck_failed=yes
+  else
+    printf 'Merged pull request #%s (merge commit, lane %s, checked commit %s). CI now runs again on main; if it fails, it opens an issue.\n' "$pr" "$recorded" "$short"
+  fi
 
   # 8. An emergency change is reviewed within a day: now that it is merged, open the issue
   #    that says so. If that fails the merge cannot be undone, so say what to do by hand and
@@ -435,10 +729,13 @@ merge_one() {
     fi
     printf '#%s: opened review issue #%s, due %s.\n' "$pr" "$issue" "$due"
   fi
+  [ "$recheck_failed" = no ] || exit 3
 }
 
+remind_of_rechecks
+
 # Merge them in order; stop at the first that is refused (exit 1) or whose merge went
-# through but whose emergency issue could not be opened (exit 3).
+# through but whose emergency or re-check issue could not be opened (exit 3).
 merged_list=""
 failed=""
 issue_failed=""
@@ -462,6 +759,9 @@ done
 
 if [ -z "$failed" ] && [ -z "$issue_failed" ]; then
   exit 0
+fi
+if [ "$backup" = yes ] && [ -n "$issue_failed" ]; then
+  exit 3
 fi
 
 # With several pull requests, say which merged and which did not.

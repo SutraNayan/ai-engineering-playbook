@@ -157,8 +157,11 @@ def check_target(target: Path) -> None:
         raise TargetNotEmpty(f"{target} already holds {shown}; {advice}")
 
 
-# Package names a project's own package may not take: the folders beside it.
-TAKEN_NAMES = frozenset({"tests", "mutants"})
+# Package names a project's own package may not take: the files and folders beside it.
+# `boundaries` is server/boundaries.py, the import-linter contracts of a full project:
+# a package of that name would be imported in its place and the CQ-8 and CQ-9 checks
+# could not load.
+TAKEN_NAMES = frozenset({"tests", "mutants", "boundaries"})
 
 
 def package_name(name: str) -> str:
@@ -166,7 +169,7 @@ def package_name(name: str) -> str:
     turned into `_`, no `_` at either end, and `p_` before a leading digit.
 
     Raise ValueError when nothing usable is left, or the result is a Python keyword,
-    a standard library module, or a folder name beside the package.
+    a standard library module, or the name of a file or folder beside the package.
     """
     package = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
     if package[:1].isdigit():
@@ -178,7 +181,7 @@ def package_name(name: str) -> str:
     elif package in sys.stdlib_module_names:
         reason = f"{package} is already a module in Python's standard library"
     elif package in TAKEN_NAMES:
-        reason = f"{package} is already the name of a folder beside the package"
+        reason = f"{package} is already the name of a file or folder beside the package"
     else:
         return package
     raise ValueError(
@@ -319,7 +322,7 @@ def _threshold(threshold: Threshold) -> str:
 
 def _profile_answer(question: Question, comp: Composition) -> str:
     parts = [
-        f"{s.tool} ({s.profile}{', nightly' if s.schedule == 'nightly' else ''})"
+        f"{s.tool} ({s.profile}{', weekly' if s.schedule == 'weekly' else ''})"
         for s in comp.steps
         if s.question_id == question.id
     ]
@@ -657,6 +660,13 @@ def _values(opts: InitOptions, questions: list[Question], plan: _Plan) -> dict[s
         "map_note": "`.playbook/map.toml` lists each top-level folder, and each folder inside "
         "the code roots, with what it holds. "
         "Keep it current when you add a folder." + (architecture if full else ""),
+        "read_more": "\n2. `docs/adr/README.md`: what was already decided, and why."
+        "\n3. `docs/07-build-plan.md`: what is being built now."
+        if full
+        else "",
+        "other_problem": "Write it in `docs/backlog.md` and tell the owner."
+        if full
+        else "Tell the owner.",
         "first_step": "start step 1 in `docs/01-mental-model.md`"
         if full
         else "answer the five questions in `README.md`",

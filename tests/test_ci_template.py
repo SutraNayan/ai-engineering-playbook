@@ -1,18 +1,22 @@
 """Tests for a new project's CI workflow, Dependabot settings and pre-commit hooks."""
 
+import hashlib
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
 import yaml  # pyright: ignore[reportMissingModuleSource, reportMissingTypeStubs]
 
-from test_project_scripts import make_project
+from test_project_scripts import make_project, write_tool
 
+ROOT = Path(__file__).resolve().parent.parent
 PINNED_USES = re.compile(r"^\s*-?\s*uses: [\w.-]+/[\w./-]+@[0-9a-f]{40} # v\d\S*$")
 FAKE_PIN = "0123456789abcdef0123456789abcdef01234567"
 # gitleaks_8.30.1_linux_x64.tar.gz, from the release's checksums file (checked 2026-12-08).
@@ -130,13 +134,22 @@ def test_ci_check_job_runs_setup_then_check(tmp_path: Path) -> None:
             assert step["env"] == {"GH_TOKEN": "${{ github.token }}"}  # noqa: S105 (an expression)
 
 
-def test_ci_runs_slow_checks_nightly_and_on_release_tags(tmp_path: Path) -> None:
+def test_playbook_ci_checks_a_pull_request_update_once() -> None:
+    # A bare `push:` also runs for every branch, so each update to an open pull request was
+    # checked twice: once as a push and once as a pull request.
+    flow = load(ROOT / ".github" / "workflows" / "ci.yml")
+    triggers = cast(dict[Any, Any], flow)[True]  # YAML 1.1 reads the key `on` as true
+    assert triggers == {"push": {"branches": ["main"]}, "pull_request": None}
+
+
+def test_ci_runs_slow_checks_weekly_and_on_release_tags(tmp_path: Path) -> None:
     flow = workflow(make_project(tmp_path))
     triggers = cast(dict[Any, Any], flow)[True]  # YAML 1.1 reads the key `on` as true
     assert triggers["push"] == {"branches": ["main"], "tags": ["v*"]}
     assert "pull_request" in triggers
     (cron,) = [entry["cron"] for entry in triggers["schedule"]]
     assert cron.split()[0] not in ("0", "*"), cron
+    assert cron.split()[4] == "1", cron  # Mondays only
     steps = {str(s.get("run")): s.get("if") for s in flow["jobs"]["check"]["steps"]}
     every = "github.event_name == 'schedule' || github.ref_type == 'tag'"
     assert steps["scripts/check --all"] == every
@@ -184,7 +197,7 @@ def test_precommit_runs_each_listed_profile_step(tmp_path: Path) -> None:
 
 
 def test_precommit_hook_runs_in_the_step_workdir(tmp_path: Path) -> None:
-    from test_init import PUBLISHER, make_root, write_profile
+    from test_init import PUBLISHER, SHAPE_IDS, make_root, write_profile
 
     root = make_root(tmp_path)
     body = (
@@ -192,7 +205,7 @@ def test_precommit_hook_runs_in_the_step_workdir(tmp_path: Path) -> None:
         '[answers.CQ-1]\ntool = "in-app"\ncommand = "test -f marker"\n'
         f'workdir = "app dir"\n{PUBLISHER}\n'
     )
-    for qid in ("CQ-2", "CQ-3", "CQ-4", "CQ-6", "RE-2", "RE-3", "SE-2", "SE-3", "PE-1"):
+    for qid in ("CQ-2", "CQ-3", "CQ-4", "CQ-6", "RE-2", "RE-3", "SE-2", "SE-3", "PE-1", *SHAPE_IDS):
         body += f'[answers.{qid}]\ngap = "not in this fixture"\n'
     write_profile(root / "profiles" / "language" / "wd", "wd", "language", body)
     project = make_project(tmp_path, languages=("wd",), root=root)
@@ -322,3 +335,63 @@ def test_ci_pull_request_passes_base(tmp_path: Path) -> None:
     assert pull["if"] == "github.event_name == 'pull_request'"
     assert pull["env"] == {"GH_TOKEN": "${{ github.token }}"}  # noqa: S105 (an expression)
     assert "${{" not in pull["run"]
+
+
+# --- How to install gitleaks by hand: the setup guides ---
+
+
+def gitleaks_steps(folder: Path) -> tuple[str, str]:
+    """The part of a setup guide called "Install gitleaks", and the Linux commands in it."""
+    text = (folder / "docs" / "setup" / "README.md").read_text(encoding="utf-8")
+    (part,) = re.findall(r"^#+ Install gitleaks\n(.*?)(?=^#+ )", text, re.MULTILINE | re.DOTALL)
+    (commands,) = re.findall(r"^```\n(.*?)^```$", part, re.MULTILINE | re.DOTALL)
+    return part, commands
+
+
+def test_setup_guides_install_the_gitleaks_that_ci_uses(tmp_path: Path) -> None:
+    for folder in (make_project(tmp_path), ROOT):
+        steps = cast(list[dict[str, Any]], workflow(folder)["jobs"]["check"]["steps"])
+        (ci,) = [s for s in steps if "sha256sum --check" in str(s.get("run", ""))]
+        part, commands = gitleaks_steps(folder)
+        assert "`brew install gitleaks`" in part, folder
+        assert f"version={ci['env']['GITLEAKS_VERSION']}\n" in commands, folder
+        assert f"sha256={ci['env']['GITLEAKS_SHA256']}\n" in commands, folder
+        address = "https://github.com/gitleaks/gitleaks/releases/download/v"
+        assert address in ci["run"] and address in commands, folder
+        assert "sha256sum --check --strict" in commands, folder
+
+
+@pytest.mark.skipif(shutil.which("sha256sum") is None, reason="the commands are for Linux")
+def test_the_guide_s_linux_commands_install_only_the_right_file(tmp_path: Path) -> None:
+    """Run them with a stand-in for the download: refused as it is, installed once it matches."""
+    _, commands = gitleaks_steps(make_project(tmp_path))
+    write_tool(tmp_path / "made", "gitleaks", "#!/bin/sh\necho the real one\n")
+    release = tmp_path / "release.tar.gz"
+    with tarfile.open(release, "w:gz") as tar:
+        tar.add(tmp_path / "made" / "gitleaks", "gitleaks")
+    curl = '#!/bin/sh\nfor last; do :; done\ncp "$RELEASE" "${last##*/}"\n'
+    write_tool(tmp_path / "bin", "curl", curl)
+    env = {
+        **os.environ,
+        "PATH": f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}",
+        "HOME": str(tmp_path / "home"),
+        "TMPDIR": str(tmp_path),
+        "RELEASE": str(release),
+    }
+    where = tmp_path / "here"
+    where.mkdir()
+    installed = tmp_path / "home" / ".local" / "bin" / "gitleaks"
+    sha256 = hashlib.sha256(release.read_bytes()).hexdigest()
+    for text, works in ((commands, False), (commands.replace(GITLEAKS_SHA256, sha256), True)):
+        done = subprocess.run(  # noqa: S603
+            ["bash", "-c", text],  # noqa: S607
+            cwd=where,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert (done.returncode == 0) == works, done.stdout + done.stderr
+        assert installed.exists() == works
+    assert os.access(installed, os.X_OK)
+    assert not list(where.iterdir()), "a file left in the project would stop the next push"

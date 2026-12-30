@@ -16,9 +16,9 @@ from pathlib import Path
 import pytest
 
 from playbook_tools import init
-from test_init import PUBLISHER, confirm_lanes, make_root, options, write_profile
+from test_init import PUBLISHER, SHAPE_IDS, confirm_lanes, make_root, options, write_profile
 
-SCRIPTS = ("check", "setup", "doctor", "merge")
+SCRIPTS = ("check", "setup", "doctor", "merge", "push-check", "cloud-start")
 PROTECTION_403 = "Branch protection needs GitHub Pro on private repos; skipped."
 NOTE_403 = (
     "- EN-6: branch protection is not available: GitHub refused it (HTTP 403); "
@@ -28,11 +28,26 @@ NOTE_ON = (
     '- EN-6: branch protection is on for main, and the "check" CI job must pass (scripts/setup)'
 )
 
+# What this test run itself may have been started with: by CI, or by the pre-push hook.
+HOOK_KEYS = (
+    "CI",
+    "PLAYBOOK_SETUP_CI",
+    "PRE_COMMIT_LOCAL_BRANCH",
+    "PRE_COMMIT_REMOTE_BRANCH",
+    "PRE_COMMIT_TO_REF",
+)
+HOOK_NAMES = ("pre-commit", "commit-msg", "pre-push")
+HOOKS_OFF = (
+    "Note: the automatic checks are off in this copy of the project. "
+    "Switch them on with scripts/setup."
+)
+
 IDENTITY = ("-c", "user.name=T", "-c", "user.email=t@example.com")
 KIT_LINES = (
     "PASS CQ-5 structure",
     "PASS EN-7 adapters",
     "PASS SE-6 workflows",
+    "PASS RE-7 what-works",
     "SKIP CQ-7 commit-msg (no commits yet)",
     "PASS SE-1 gitleaks",
 )
@@ -50,6 +65,8 @@ case "$1" in
   --version) echo "gh version 9.9.9 (fake)" ;;
 esac
 """
+# Where the scripts say the steps are; tests/test_ci_template.py checks they are there.
+GITLEAKS_STEPS = 'see "Install gitleaks" in docs/setup/README.md'
 FAKE_GITLEAKS = """#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$GITLEAKS_LOG"
 echo "no leaks found"
@@ -87,7 +104,7 @@ def environment(tmp_path: Path, path: str | None = None, **extra: str) -> dict[s
     env["GH_LOG"] = str(tmp_path / "gh.log")
     env["GH_BODY"] = str(tmp_path / "gh-body.json")
     env["GITLEAKS_LOG"] = str(tmp_path / "gitleaks.log")
-    for key in ("GIT_DIR", "GIT_WORK_TREE", "GH_TOKEN", "GITHUB_TOKEN"):
+    for key in (*HOOK_KEYS, "GIT_DIR", "GIT_WORK_TREE", "GH_TOKEN", "GITHUB_TOKEN"):
         env.pop(key, None)
     env.update(extra)
     return env
@@ -122,8 +139,8 @@ def run(
     )
 
 
-def git(project: Path, *args: str) -> None:
-    subprocess.run(["git", *args], cwd=project, check=True, capture_output=True)  # noqa: S603, S607
+def git(project: Path, *args: str, env: dict[str, str] | None = None) -> None:
+    subprocess.run(["git", *args], cwd=project, env=env, check=True, capture_output=True)  # noqa: S603, S607
 
 
 def result_lines(output: str) -> list[str]:
@@ -151,12 +168,12 @@ def test_check_runs_all_steps_and_fails_if_any_fail(tmp_path: Path) -> None:
     for qid in ("CQ-1", "CQ-2", "CQ-3", "CQ-4", "CQ-6", "RE-2", "SE-2", "SE-3", "PE-1"):
         assert f"PASS {qid} fake-{qid}" in lines, qid
         assert f"FAIL {qid} fake-{qid}" in lines, qid
-    assert lines.count("SKIP RE-3 fake-RE-3 (nightly)") == 2
+    assert lines.count("SKIP RE-3 fake-RE-3 (weekly)") == 2
     for kit in KIT_LINES:
         assert kit in lines, kit
     assert len(lines) == 20 + len(KIT_LINES)
     assert "All checks passed" not in result.stdout
-    assert "13 passed, 9 failed, 3 skipped" in result.stdout
+    assert "14 passed, 9 failed, 3 skipped" in result.stdout
 
     clean = make_project(tmp_path / "clean")
     passed = run(clean, "check", environment(tmp_path / "clean"))
@@ -181,6 +198,20 @@ def test_check_report_lists_every_step(tmp_path: Path) -> None:
     assert "CQ-1-1.log" in logs
     assert len(logs) == len([line for line in printed if not line.startswith("SKIP")])
     assert ".check-report/" in (project / ".gitignore").read_text(encoding="utf-8")
+
+
+def test_check_names_features_with_no_tests_though_the_step_passed(tmp_path: Path) -> None:
+    project = make_project(tmp_path)
+    env = environment(tmp_path)
+    assert "no tests yet for:" not in run(project, "check", env).stdout
+    listed = project / "docs" / "what-works.md"
+    row = "| Map | Pins stay put | none yet | 2027-01-20 |\n"
+    listed.write_text(listed.read_text(encoding="utf-8") + row, encoding="utf-8")
+    result = run(project, "check", env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    lines = result.stdout.splitlines()
+    after = lines[lines.index("PASS RE-7 what-works") + 1]
+    assert after == "    RE-7: no tests yet for: Map"
 
 
 def test_check_record_updates_quality_results_block(tmp_path: Path) -> None:
@@ -318,6 +349,7 @@ def test_doctor_reports_missing_tool(tmp_path: Path) -> None:
     lines = {line.split(":", 1)[0]: line for line in result.stdout.splitlines() if ":" in line}
     for tool in ("codex", "uv", "node", "gitleaks"):
         assert "missing" in lines[tool], lines
+    assert lines["gitleaks"] == f"gitleaks: missing ({GITLEAKS_STEPS})"
     assert "installed" in lines["claude"]
     assert "2.1.0 (Claude Code)" in lines["claude"]
     assert "not signed in" in lines["claude"]
@@ -330,9 +362,27 @@ def test_doctor_reports_missing_tool(tmp_path: Path) -> None:
 # --- More checks on the same scripts ---
 
 
-def test_check_all_runs_nightly_steps(tmp_path: Path) -> None:
+def test_check_all_runs_weekly_steps(tmp_path: Path) -> None:
     project = make_project(tmp_path)
-    result = run(project, "check", environment(tmp_path), "--all")
+    env = environment(tmp_path)
+    fast = run(project, "check", env)
+    assert "SKIP RE-3 fake-RE-3 (weekly)" in result_lines(fast.stdout), fast.stdout
+    result = run(project, "check", env, "--all")
+    assert result.returncode == 0, result.stdout
+    assert "PASS RE-3 fake-RE-3" in result_lines(result.stdout)
+
+
+def test_check_still_understands_nightly_from_an_older_project(tmp_path: Path) -> None:
+    project = make_project(tmp_path)
+    checks = project / ".playbook" / "checks.tsv"
+    text = checks.read_text(encoding="utf-8")
+    assert "\tweekly\t" in text
+    checks.write_text(text.replace("\tweekly\t", "\tnightly\t"), encoding="utf-8")
+    env = environment(tmp_path)
+    fast = run(project, "check", env)
+    assert fast.returncode == 0, fast.stdout
+    assert "SKIP RE-3 fake-RE-3 (weekly)" in result_lines(fast.stdout), fast.stdout
+    result = run(project, "check", env, "--all")
     assert result.returncode == 0, result.stdout
     assert "PASS RE-3 fake-RE-3" in result_lines(result.stdout)
 
@@ -341,7 +391,8 @@ def test_check_without_gitleaks_fails_se_1(tmp_path: Path) -> None:
     project = make_project(tmp_path, size="small")
     result = run(project, "check", environment(tmp_path, path=str(bare_bin(tmp_path))))
     assert result.returncode == 1
-    assert "FAIL SE-1 gitleaks (not installed: run scripts/doctor)" in result.stdout.splitlines()
+    line = f"FAIL SE-1 gitleaks (not installed: {GITLEAKS_STEPS})"
+    assert line in result.stdout.splitlines()
 
 
 def test_check_runs_commit_msg_and_gitleaks_git_in_a_repo(tmp_path: Path) -> None:
@@ -411,7 +462,7 @@ def test_check_runs_each_step_in_its_workdir(tmp_path: Path) -> None:
         '[answers.CQ-3]\ntool = "at-root"\ncommand = "test -f AGENTS.md"\n'
         f"{PUBLISHER}\n"
     )
-    for qid in ("CQ-2", "CQ-4", "CQ-6", "RE-2", "RE-3", "SE-2", "SE-3", "PE-1"):
+    for qid in ("CQ-2", "CQ-4", "CQ-6", "RE-2", "RE-3", "SE-2", "SE-3", "PE-1", *SHAPE_IDS):
         body += f'[answers.{qid}]\ngap = "not in this fixture"\n'
     write_profile(root / "profiles" / "language" / "wd", "wd", "language", body)
     project = make_project(tmp_path, languages=("wd",), root=root)
@@ -529,7 +580,7 @@ def test_init_writes_check_and_setup_data(tmp_path: Path) -> None:
         if line and not line.startswith("#")
     ]
     assert ["CQ-1", "fake-CQ-1", "every", "", "true"] in rows
-    assert ["RE-3", "fake-RE-3", "nightly", "", "false"] in rows
+    assert ["RE-3", "fake-RE-3", "weekly", "", "false"] in rows
     assert all(len(row) == 5 for row in rows)
     setup = (project / ".playbook" / "setup.txt").read_text(encoding="utf-8").splitlines()
     assert [line for line in setup if not line.startswith("#")] == [
@@ -542,7 +593,7 @@ def test_init_writes_check_and_setup_data(tmp_path: Path) -> None:
 def test_init_refuses_command_with_tab_or_newline(tmp_path: Path, bad: str) -> None:
     root = make_root(tmp_path)
     body = f'[answers.CQ-1]\ntool = "t"\ncommand = "{bad}"\n{PUBLISHER}\n'
-    for qid in ("CQ-2", "CQ-3", "CQ-4", "CQ-6", "RE-2", "RE-3", "SE-2", "SE-3", "PE-1"):
+    for qid in ("CQ-2", "CQ-3", "CQ-4", "CQ-6", "RE-2", "RE-3", "SE-2", "SE-3", "PE-1", *SHAPE_IDS):
         body += f'[answers.{qid}]\ngap = "not in this fixture"\n'
     write_profile(root / "profiles" / "language" / "tabby", "tabby", "language", body)
     opts = options(tmp_path, languages=("tabby",), root=root)
@@ -554,7 +605,19 @@ def test_init_refuses_command_with_tab_or_newline(tmp_path: Path, bad: str) -> N
 def test_init_refuses_setup_line_with_line_break(tmp_path: Path) -> None:
     root = make_root(tmp_path)
     body = 'setup = ["echo a\\necho b"]\n'
-    for qid in ("CQ-1", "CQ-2", "CQ-3", "CQ-4", "CQ-6", "RE-2", "RE-3", "SE-2", "SE-3", "PE-1"):
+    for qid in (
+        "CQ-1",
+        "CQ-2",
+        "CQ-3",
+        "CQ-4",
+        "CQ-6",
+        "RE-2",
+        "RE-3",
+        "SE-2",
+        "SE-3",
+        "PE-1",
+        *SHAPE_IDS,
+    ):
         body += f'[answers.{qid}]\ngap = "not in this fixture"\n'
     write_profile(root / "profiles" / "language" / "multi", "multi", "language", body)
     with pytest.raises(ValueError, match=r"multi setup: .*line break"):
@@ -651,9 +714,13 @@ def test_scripts_never_call_python3_directly() -> None:
         root / "scripts" / "check",
         root / "scripts" / "setup",
         root / "scripts" / "merge",
+        root / "scripts" / "push-check",
+        root / "scripts" / "cloud-start",
         root / "templates" / "project" / "scripts" / "check",
         root / "templates" / "project" / "scripts" / "setup",
         root / "templates" / "project" / "scripts" / "merge",
+        root / "templates" / "project" / "scripts" / "push-check",
+        root / "templates" / "project" / "scripts" / "cloud-start",
         root / "templates" / "project" / ".pre-commit-config.yaml.tmpl",
         root / ".pre-commit-config.yaml",
     ]
@@ -827,6 +894,62 @@ def test_check_base_runs_when_the_checker_crashes(tmp_path: Path) -> None:
     lines = result_lines(result.stdout)
     assert "PASS CQ-1 server-tests" in lines, result.stdout
     assert not any(line.startswith("SKIP CQ-1") for line in lines)
+
+
+# --- The note that says the hooks are off ---
+
+
+def committed_project(tmp_path: Path) -> Path:
+    project = make_project(tmp_path, size="small")
+    git(project, "init", "-q", "-b", "main")
+    git(project, "add", ".")
+    git(project, *IDENTITY, "commit", "-q", "-m", f"feat: start{TRAILER}")
+    return project
+
+
+def add_hooks(folder: Path, names: tuple[str, ...] = HOOK_NAMES) -> None:
+    for name in names:
+        write_tool(folder, name, "#!/usr/bin/env bash\nexit 0\n")
+
+
+def says_hooks_are_off(project: Path, env: dict[str, str]) -> bool:
+    """Whether scripts/check and scripts/doctor both print the note; both must still pass."""
+    said: list[bool] = []
+    for script in ("check", "doctor"):
+        result = run(project, script, env)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.stderr == ""
+        said.append(HOOKS_OFF in result.stdout.splitlines())
+    assert said[0] == said[1]
+    return said[0]
+
+
+def test_check_says_when_the_hooks_are_off(tmp_path: Path) -> None:
+    project = committed_project(tmp_path)
+    env = environment(tmp_path)
+    assert says_hooks_are_off(project, env)
+    add_hooks(project / ".git" / "hooks", ("pre-commit", "commit-msg"))
+    assert says_hooks_are_off(project, env)
+
+
+def test_the_note_is_quiet_in_ci_and_when_hooks_are_on(tmp_path: Path) -> None:
+    assert not says_hooks_are_off(make_project(tmp_path / "no git"), environment(tmp_path))
+    project = committed_project(tmp_path)
+    assert not says_hooks_are_off(project, environment(tmp_path, CI="true"))
+    assert not says_hooks_are_off(project, environment(tmp_path, PLAYBOOK_SETUP_CI="1"))
+    add_hooks(project / ".git" / "hooks")
+    assert not says_hooks_are_off(project, environment(tmp_path))
+
+
+def test_the_note_is_right_in_a_worktree(tmp_path: Path) -> None:
+    project = committed_project(tmp_path)
+    worktree = tmp_path / "work tree"
+    git(project, "worktree", "add", "-q", "-b", "work", str(worktree))
+    assert (worktree / ".git").is_file()
+    env = environment(tmp_path)
+    assert says_hooks_are_off(worktree, env)
+    add_hooks(project / ".git" / "hooks")
+    assert not says_hooks_are_off(worktree, env)
 
 
 # --- A technology the playbook has no profile for (ADR-0019) ---

@@ -2,6 +2,34 @@
 
 The parts of the system, how they connect, and where each file lives.
 
+## Overall shape
+
+Choose the shape before listing the parts. Fill in the table, show it to the owner, and record the choice in a decision record in `docs/adr/`; link that record here. The default recommendation is one program of clean modules, unless a written requirement needs something else.
+
+| | One program | One program of clean modules | Separate services | Other |
+|---|---|---|---|---|
+| Solves which requirements | | | | |
+| Pros | | | | |
+| Cons | | | | |
+| Cost per month | | | | |
+| Effort to change later | | | | |
+| **Recommended** | | | | |
+| **Owner picked, and why** (the owner's words) | | | | |
+
+Not written yet.
+
+### Split triggers
+
+The events that would make us change the shape later, for example: a second program starts using it, a job has to run while the screens are off, or one part needs far more computing power than the rest. A change of shape gets its own decision record.
+
+Not written yet.
+
+### Whose data
+
+Fill this in when "Who might use it later" in step 1 names other people: does the core record whose data each thing is from the start, and why or why not? Adding it once data is mixed is costly.
+
+Not written yet.
+
 ## Parts and connections
 
 Each part, what it does, and which parts it talks to.
@@ -21,6 +49,28 @@ Full projects use these layers:
 Small tools keep their rules in their own module with no framework imports.
 
 Dependencies point inward: the core imports nothing from outer layers. A boundary check enforces it. One feature name in every layer; tests mirror the tree.
+
+The program's entry point and the wiring that builds the real adapters and hands them to the actions live in the API layer (`api/`). In Python, a `main.py` at the package root that imports the web framework fails the outside-libraries check (CQ-9). On the web, `src/main.ts` starts the screens and may import only approved screen libraries.
+
+## Feature modules and front doors
+
+The feature modules, one folder per feature with the same name in every layer, and what each one's front door offers (`__init__.py` in Python, `index.ts` in TypeScript). Each layer's folder is its own module with its own front door, even for the same feature name: `actions/scoring` uses `core/scoring` only through its front door. Another module imports only from the front door. These rules start once there are two feature modules, whatever the overall shape. A module never reads another module's database tables: it asks through the front door. No machine checks this: reviewers do.
+
+Not written yet.
+
+## Outside libraries and adapters
+
+Each outside library or service, the one adapter that wraps it, and its stand-in and swap tests. The core imports only the standard library and the approved core helpers listed here (none by default). The web framework may also be used in the API layer, and approved screen libraries in the interface; list those too. A database, file store or network service reached through the standard library or a global (`sqlite3`, `urllib`, `socket`, `fetch`, `localStorage`, `open`) is an outside service too, and gets its own adapter; no machine checks this.
+
+The core defines its own data shapes, and each adapter translates to and from them, so no database model or web request reaches the core.
+
+Not written yet.
+
+## Settings and keys
+
+Where settings and keys are read (one settings adapter, or one settings module in a small tool), and which settings there are. Nothing else reads environment variables. Keys are never written in the code; name each one in the setup guide.
+
+Not written yet.
 
 ## Contracts
 

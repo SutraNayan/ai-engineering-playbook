@@ -6,11 +6,15 @@
     python3 scripts/playbook_check.py [--root PATH] workflows
     python3 scripts/playbook_check.py [--root PATH] commit-msg [--no-trailer] FILE
     python3 scripts/playbook_check.py [--root PATH] pre-push
+    python3 scripts/playbook_check.py [--root PATH] hooks
     python3 scripts/playbook_check.py [--root PATH] record REPORT
     python3 scripts/playbook_check.py [--root PATH] record --note ID TEXT
     python3 scripts/playbook_check.py [--root PATH] lane --base REF [--head REF]
         [--labels CSV] [--machine]
     python3 scripts/playbook_check.py test-results ID FILE [--collected FILE]
+    python3 scripts/playbook_check.py swap-tests --adapters DIR --tests DIR
+        --kind python|typescript
+    python3 scripts/playbook_check.py [--root PATH] what-works
 
 Each command but `lane` exits 0 when clean. Otherwise it prints one line per problem,
 `<path>: <what is wrong> → <how to fix it>`, and exits 1. The first five only
@@ -25,6 +29,11 @@ Dependabot's commits, which cannot carry the Built-with trailer, and only after
 GitHub has confirmed the commit is Dependabot's own. `pre-push` is the hook that
 refuses a push to `main`: pre-commit runs it before each `git push` and names the
 branch being pushed to in PRE_COMMIT_REMOTE_BRANCH.
+
+`hooks` only reads too. It exits 0 and prints nothing when the pre-commit, commit-msg and
+pre-push hooks are all switched on in this copy of the project. If one is missing it prints
+one note and exits 1. In CI, during `scripts/setup --ci` and outside a git repo no hooks are
+expected, so it exits 0 there too.
 
 `lane` only reads too. It says which lane a change takes (quick, normal or
 careful) and why, in one sentence; with `--machine` it prints four lines: the
@@ -44,6 +53,17 @@ never started and none failed. With `--collected`, the output of `pytest --colle
 from before the run, it also fails when fewer tests ran than pytest found. It cannot catch a
 test written to fake these files on purpose.
 
+`swap-tests` only reads too. Each folder in the adapters folder is one adapter, and it
+needs a stand-in in that folder and a swap test in the tests folder (the names are in
+SWAP_KINDS). The settings adapter is exempt, and so are a missing adapters folder, a folder
+whose name starts with `_` and a folder left holding only `__pycache__` or hidden entries.
+A missing parent of the adapters folder fails: the --adapters path is wrong.
+
+`what-works` only reads too. It checks the list of approved features in docs/what-works.md:
+each test a feature names must exist and hold at least one test, and each feature needs the
+date the owner approved it. A feature may say `none yet` instead of naming a test: that
+passes, but every run says so.
+
 The script uses the standard library only, so it runs anywhere Python 3.11 or
 later does. This copy came from playbook PLAYBOOK_VERSION below; a later
 playbook release replaces it.
@@ -58,6 +78,7 @@ import re
 import subprocess
 import sys
 import tomllib
+import unicodedata
 from collections import Counter
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -66,7 +87,7 @@ from pathlib import Path
 from typing import NamedTuple, cast
 from xml.etree import ElementTree
 
-PLAYBOOK_VERSION = "1.1.1"
+PLAYBOOK_VERSION = "1.3.0"
 
 MAP_FILE = ".playbook/map.toml"
 ARCHITECTURE = "docs/03-architecture.md"
@@ -90,6 +111,33 @@ ANTIGRAVITY_RULE = (
     "so every AI tool reads the same ones.\n"
 )
 
+# The list of approved features, and what its tests cell says when a feature has none.
+WHAT_WORKS = "docs/what-works.md"
+NO_TESTS_YET = "none yet"
+WHAT_WORKS_HEADER = ("Feature", "What must not change", "Tests that protect it", "Approved")
+WHAT_WORKS_ROW = f"| {' | '.join(WHAT_WORKS_HEADER)} |"
+BACKTICKED = re.compile(r"`([^`]+)`")
+# What may stand between two test paths; anything else could be a path that lost its backticks.
+BETWEEN_TESTS = re.compile(r"<br\s*/?>|\band\b|[,\s]")
+APPROVAL_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+# What a test looks like in each language: not in a comment, and not part of another name,
+# such as `submit(` or `pattern.test(`. In TypeScript and JavaScript `.only`, `.concurrent` and
+# `.each` still run it; `.each` may be followed by a type or by a table in backticks. A test
+# under `.skip` or `.todo` does not run, so it does not count.
+PYTHON_TEST = re.compile(r"^\s*(?:async\s+)?def test_", re.MULTILINE)
+SCRIPT_TEST = re.compile(
+    r"^(?!\s*(?://|/?\*)).*?(?<![\w.$])(?:test|it)(?:\.(?:only|concurrent|each))*"
+    r"(?:\(|(?<=\.each)[`<])",
+    re.MULTILINE,
+)
+TEST_IN: dict[str, re.Pattern[str]] = {
+    ".py": PYTHON_TEST,
+    ".ts": SCRIPT_TEST,
+    ".tsx": SCRIPT_TEST,
+    ".js": SCRIPT_TEST,
+    ".jsx": SCRIPT_TEST,
+}
+
 COMMIT_SUBJECT = re.compile(
     r"^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9-]+\))?!?: .+"
 )
@@ -97,6 +145,14 @@ COMMIT_TRAILER = re.compile(r"Built-with: (claude|codex|gemini|antigravity|human
 USES_LINE = re.compile(r"^\s*(?:-\s*)?uses:\s*(?P<ref>\S+)(?P<rest>.*)$")
 PINNED = re.compile(r".+@[0-9a-f]{40}")
 SKIPPED_IN_CODE_ROOTS = {"__pycache__"}
+# Per kind of project: the stand-in's file name and the swap test's path under --tests.
+SWAP_KINDS: dict[str, tuple[str, str]] = {
+    "python": ("fake.py", "test_{name}.py"),
+    "typescript": ("fake.ts", "{name}.test.ts"),
+}
+SWAP_EXEMPT = frozenset({"settings"})
+# Files that may sit directly in the adapters folder.
+SWAP_LOOSE_FILES = frozenset({"__init__.py", "index.ts", "README.md"})
 # The risky areas the owner fills in at project start. `guard-rails` and `new-package` are
 # also careful, but the checker detects those itself in every project.
 CAREFUL_KEYS: tuple[str, ...] = (
@@ -115,6 +171,13 @@ RESULTS = re.compile(r"<!-- results -->(?P<eol>\r?\n)(?P<body>.*?)<!-- /results 
 NOTES = re.compile(r"<!-- notes -->(?P<eol>\r?\n)(?P<body>.*?)<!-- /notes -->", re.DOTALL)
 QUESTION_ID = re.compile(r"[A-Z]+-\d+")
 PROTECTED_BRANCH = "refs/heads/main"
+HOOK_NAMES = ("pre-commit", "commit-msg", "pre-push")
+# Where either of these is set, the hooks are left off on purpose.
+NO_HOOKS_EXPECTED = ("CI", "PLAYBOOK_SETUP_CI")
+HOOKS_OFF = (
+    "Note: the automatic checks are off in this copy of the project. "
+    "Switch them on with scripts/setup."
+)
 REPORT_ROW = re.compile(r"^\| (?P<id>[A-Z]+-\d+) \| (?P<tool>.*?) \| (?P<result>PASS|FAIL|SKIP) \|")
 REPORT_DATE = re.compile(r"^Date: (?P<date>\d{4}-\d{2}-\d{2})", re.MULTILINE)
 REPORT_SUMMARY = re.compile(r"^Result: (?P<summary>.+)$", re.MULTILINE)
@@ -431,6 +494,244 @@ def check_workflows(root: Path) -> list[str]:
             fix = "end it with @ and the 40-character commit hash, then a # vX comment"
             lines.append(problem(relative, what, fix))
     return lines
+
+
+def leftover_folder(folder: Path) -> bool:
+    """True when `folder` holds only compiled files (`__pycache__`) or hidden entries."""
+    return all(e.name in SKIPPED_IN_CODE_ROOTS or e.name.startswith(".") for e in folder.iterdir())
+
+
+def swap_test_problems(adapters: Path, tests: Path, kind: str) -> list[str]:
+    """One line per adapter without its stand-in or swap test, and per loose file."""
+    fake, pattern = SWAP_KINDS[kind]
+    lines: list[str] = []
+    if not adapters.parent.is_dir():
+        what = f"{adapters.parent.as_posix()} does not exist, so the adapters folder path is wrong"
+        return [f"RE-6: {what} {ARROW} check the --adapters path in .playbook/checks.tsv"]
+    entries = sorted(adapters.iterdir(), key=lambda p: p.name) if adapters.is_dir() else []
+    for entry in entries:
+        name = entry.name
+        if name.startswith("."):
+            continue
+        if not entry.is_dir():
+            if name not in SWAP_LOOSE_FILES:
+                what = f"adapters/{name} is not in its own folder"
+                fix = "put each adapter in its own folder, with its stand-in"
+                lines.append(f"RE-6: {what} {ARROW} {fix}")
+            continue
+        if name.startswith("_") or name in SWAP_EXEMPT or leftover_folder(entry):
+            continue
+        if not (entry / fake).is_file():
+            fix = f"add adapters/{name}/{fake}"
+            lines.append(f"RE-6: adapter {name} has no stand-in {ARROW} {fix}")
+        test = pattern.format(name=name)
+        if not (tests / test).is_file():
+            fix = f"add {tests.as_posix()}/{test}"
+            lines.append(f"RE-6: adapter {name} has no swap tests {ARROW} {fix}")
+    return lines
+
+
+def run_swap_tests(adapters: Path, tests: Path, kind: str) -> int:
+    """`swap-tests`: print each problem and exit 1, or say all is well and exit 0."""
+    found = swap_test_problems(adapters, tests, kind)
+    for line in found or ["RE-6: every adapter has its stand-in and swap tests"]:
+        print(line)
+    return 1 if found else 0
+
+
+@dataclass(frozen=True)
+class Approved:
+    """One line of the what-works list. `tests` is empty when it says `none yet`."""
+
+    feature: str
+    tests: tuple[str, ...]
+    approved: str
+
+
+def table_cells(line: str) -> list[str]:
+    """The cells of one table row. `\\|` is a bar inside a cell, not the end of one."""
+    row = re.sub(r"(?<!\\)\|$", "", line.strip().removeprefix("|"))
+    return [cell.strip().replace("\\|", "|") for cell in re.split(r"(?<!\\)\|", row)]
+
+
+def is_divider(line: str) -> bool:
+    """Whether a line is the row of dashes that goes under a table's header."""
+    return all(re.fullmatch(r":?-+:?", cell) for cell in table_cells(line))
+
+
+def listed_tests(number: int, cell: str) -> tuple[str, ...]:
+    """The test paths in a row's third cell; ValueError when it names none or is unclear."""
+    if cell.strip("`") == NO_TESTS_YET:
+        return ()
+    tests = tuple(path.strip() for path in BACKTICKED.findall(cell))
+    if not tests:
+        raise ValueError(f"line {number} names no test in backticks and does not say none yet")
+    if BETWEEN_TESTS.sub("", BACKTICKED.sub(" ", cell)):
+        raise ValueError(f"line {number} has something besides test paths, each in backticks")
+    return tests
+
+
+def approved_row(number: int, line: str) -> Approved:
+    """One row of the list; ValueError in plain words when it cannot be read."""
+    cells = table_cells(line)
+    if len(cells) != len(WHAT_WORKS_HEADER):
+        raise ValueError(f"line {number} has {plural(len(cells), 'cell')}, not 4")
+    if not cells[0]:
+        raise ValueError(f"line {number} does not name its feature")
+    return Approved(cells[0], listed_tests(number, cells[2]), cells[3])
+
+
+def table_end(lines: Sequence[str], start: int) -> int | None:
+    """The line after the table that starts here, at the next empty line; None if none does."""
+    cells = table_cells(lines[start])
+    under = lines[start + 1] if start + 1 < len(lines) else ""
+    if "|" not in lines[start] or not is_divider(under) or len(table_cells(under)) != len(cells):
+        return None
+    end = start + 2
+    while end < len(lines) and lines[end].strip():
+        end += 1
+    return end
+
+
+def approved_features(text: str) -> list[Approved]:
+    """The rows of the what-works table in `text`; an empty table is an empty list.
+
+    ValueError in plain words for anything it cannot read, so that no line of the list is ever
+    ignored: no such table or two of them, a row that is not in shape, or a row that is not in
+    any table, such as one an empty line cuts off. Other tables are left alone.
+    """
+    lines = text.splitlines()
+    header = list(WHAT_WORKS_HEADER)
+    rows: list[Approved] | None = None
+    number = 0
+    while number < len(lines):
+        cells = table_cells(lines[number])
+        end = table_end(lines, number)
+        if cells == header:
+            if rows is not None:
+                raise ValueError(f"line {number + 1} starts a second list, so keep only one")
+            if end is None:
+                raise ValueError(f"line {number + 2} is not the row of dashes a table needs")
+            rows = [approved_row(n + 1, lines[n]) for n in range(number + 2, end)]
+        elif end is not None:
+            for n in range(number + 2, end):
+                if table_cells(lines[n]) == header:
+                    raise ValueError(f"line {n + 1} needs an empty line above it")
+        elif lines[number].lstrip().startswith("|") or len(cells) == len(header):
+            raise ValueError(
+                f"line {number + 1} looks like a row of the list but is not in its table "
+                "(an empty line ends a table)"
+            )
+        number = end or number + 1
+    if rows is None:
+        raise ValueError(f"it has no table with the header {WHAT_WORKS_ROW}")
+    return rows
+
+
+def holds_test(file: Path) -> bool:
+    """Whether a file has at least one test in it."""
+    pattern = TEST_IN.get(file.suffix)
+    return pattern is not None and pattern.search(read_text(file) or "") is not None
+
+
+def folder_holds_test(root: Path, folder: str) -> bool:
+    """Whether a test file in the folder has a test. Installed and hidden folders inside it do
+    not count, nor do links: git reports a change to the file a link leads to, not to the link.
+    """
+    for file in (root / folder).rglob("*"):
+        inside = file.relative_to(root / folder).parts
+        skipped = file.is_symlink() or any(p == "node_modules" or p[0] == "." for p in inside)
+        if not skipped and is_test_file(file.relative_to(root).as_posix()) and holds_test(file):
+            return True
+    return False
+
+
+def spelled_as_on_disk(root: Path, parts: Sequence[str]) -> bool:
+    """Whether each part is a real name on disk. A disk that ignores capitals, as a Mac's does,
+    opens `Tests/` for `tests/`, but git does not take them for the same."""
+    folders = [root.joinpath(*parts[:n]) for n in range(len(parts))]
+    return all(part in os.listdir(folder) for folder, part in zip(folders, parts, strict=True))
+
+
+def listed_path_problem(root: Path, path: str) -> tuple[str, str] | None:
+    """Why git would not know a listed path by this name, or None. It must be there."""
+    parts = path.removesuffix("/").split("/")
+    top, target = root.resolve(), (root / path).resolve()
+    if any(part in ("", ".", "..") for part in parts) or not target.is_relative_to(top):
+        fix = "write its path from the project's top folder, like tests/test_prices.py"
+        return "which is not a path inside the project", fix
+    if not ((root / path).is_dir() if path.endswith("/") else (root / path).exists()):
+        return "which does not exist", "fix the path or restore the test"
+    if not spelled_as_on_disk(root, parts):
+        return "which has other capital letters on disk", "write it exactly as it is on disk"
+    real = target.relative_to(top).as_posix() + ("/" if target.is_dir() else "")
+    if real.removesuffix("/") != "/".join(parts):
+        return "which is a link to another place", f"write its real path, {real}"
+    return None
+
+
+def listed_test_problem(root: Path, path: str) -> tuple[str, str] | None:
+    """What is wrong with one listed test and how to fix it, or None."""
+    wrong = listed_path_problem(root, path)
+    if wrong is not None:
+        return wrong
+    folder = path.endswith("/")
+    if not folder and (root / path).is_dir():
+        return "which is a folder", "end it with / to name every test in it"
+    if not folder and not is_test_file(path):
+        return "which is not a test file", "name the file that holds its tests"
+    if not (folder_holds_test(root, path) if folder else holds_test(root / path)):
+        return "which has no tests in it", "add a test there, or name the file that has them"
+    return None
+
+
+def has_date(text: str) -> bool:
+    """Whether the text holds a real date, written YYYY-MM-DD."""
+    for found in APPROVAL_DATE.findall(text):
+        try:
+            date.fromisoformat(found)
+        except ValueError:
+            continue
+        return True
+    return False
+
+
+def check_what_works(root: Path) -> tuple[list[str], list[str]]:
+    """The problems with the what-works list, then the features with no tests yet."""
+    text = read_text(root / WHAT_WORKS)
+    if text is None:
+        what = f"{WHAT_WORKS} is missing"
+        return [problem("RE-7", what, "add it (copy the one playbook init writes)")], []
+    try:
+        features = approved_features(text)
+    except ValueError as error:
+        what = f"{WHAT_WORKS} cannot be read: {error}"
+        return [problem("RE-7", what, f"write each feature as {WHAT_WORKS_ROW}")], []
+    lines: list[str] = []
+    for item in features:
+        for path in item.tests:
+            wrong = listed_test_problem(root, path)
+            if wrong is not None:
+                lines.append(problem("RE-7", f"{item.feature} names {path}, {wrong[0]}", wrong[1]))
+        if not has_date(item.approved):
+            fix = "add the date the owner approved it, like 2026-12-14"
+            lines.append(problem("RE-7", f"{item.feature} has no approval date", fix))
+    return lines, [item.feature for item in features if not item.tests]
+
+
+def run_what_works(root: Path) -> int:
+    """`what-works`: print each problem and exit 1, or say how the list stands and exit 0."""
+    problems, untested = check_what_works(root)
+    if problems:
+        print("\n".join(problems))
+        return 1
+    if untested:
+        print(f"RE-7: no tests yet for: {', '.join(untested)}")
+    elif approved_features(read_text(root / WHAT_WORKS) or ""):
+        print("RE-7: every approved feature has its tests")
+    else:
+        print("RE-7: no approved features yet")
+    return 0
 
 
 def message_lines(text: str) -> list[str]:
@@ -839,6 +1140,13 @@ GUARD_RAILS: tuple[str, ...] = (
     # The `.config` folder in any folder, where stylelint's settings loader also looks.
     ".config/",
     "*/.config/*",
+    # The shape checks' settings (CQ-8, CQ-9, SE-7), by their full paths. A new project's map
+    # lists them too; a project upgraded from 1.1.0 has a map that does not.
+    "server/boundaries.py",
+    "server/.semgrep/settings.yml",
+    "web/depcruise-front-doors.json",
+    "web/depcruise-outside-packages.json",
+    "web/.semgrep/settings.yml",
 )
 # Always careful, in every project: a change here can add a new tool or package, or change
 # where packages come from.
@@ -885,6 +1193,20 @@ EARLY_END_WORDS: tuple[tuple[str, str], ...] = (
     ("process.abort", ENDS_EARLY),
     ("process.reallyExit", ENDS_EARLY),
 )
+# A line added to a test file that already existed, using one of these, switches a test off.
+# In a new test file they mean nothing. `mark.skip` is also `skipif`, and `pytest.mark.skip`.
+# The second pattern is for TypeScript and JavaScript only; `\b` keeps `onExit(` from reading
+# as `xit(`. Known limit: an added line can still switch an old test off without these words,
+# such as a second test with the same name, `"""` around the file or an early `return`. The
+# lane sentence does not name those; the reviewer checks for them.
+SWITCHES_OFF = re.compile(
+    r"\bmark\.(?:skip|xfail)|\bpytest\.(?:skip|xfail)\(|\bunittest\.skip|\.skipTest\(|\bSkipTest\b"
+)
+SCRIPT_SWITCHES_OFF = re.compile(
+    r"\.(?:skip|only|todo)[.(`]|\.(?:skipIf|runIf|fixme|fails)\(|\b(?:xit|xdescribe|xtest)(?:\(|\.each\b)"
+)
+SCRIPT_NAME = re.compile(r".+\.[cm]?[jt]sx?")
+TESTS_NAMED = 3  # The lane sentence names this many changed tests, then says how many more.
 REVIEWS_FOLDER = "docs/reviews/"
 NOT_REVIEW_RECORDS = frozenset({"README.md", "slice-review-template.md", "checklist.md"})
 LANE_LINE = re.compile(r"^Lane: *(?P<lane>\S+) *$", re.MULTILINE)
@@ -892,6 +1214,15 @@ MERGE_LANES = frozenset({"quick", "normal", "careful", "emergency"})
 MAX_MERGES = 500
 MIN_SHA = 7
 NO_CAREFUL_LIST = "the base commit has no careful list yet (playbook 1.1.0 adds it)"
+LIST_UNREADABLE = (
+    f"the base commit's {WHAT_WORKS} can't be read, so the tests it protects are not known"
+)
+START_LIST_UNREADABLE = (
+    f"{WHAT_WORKS} can't be read in the commit this branch started from, "
+    "so the tests it protects are not known"
+)
+# Reasons that are whole phrases, not things a change touches.
+BASE_REASONS = frozenset({NO_CAREFUL_LIST, LIST_UNREADABLE, START_LIST_UNREADABLE})
 FETCH_HINT = "fetch the base branch: git fetch origin main"
 SHALLOW_HISTORY = (
     "the history is shallow, so the lane can't be worked out (fetch it all: git fetch --unshallow)"
@@ -911,7 +1242,10 @@ class FileChange:
 
     `lines` is the lines added plus the lines taken out; `removed` is the lines taken out;
     `old_lines` is every line of the old file of a rename (0 when either side is binary);
-    `stops_early` is the first of EARLY_END_WORDS on a line added to a test file.
+    `stops_early` is the first of EARLY_END_WORDS on a line added to a test file;
+    `loses_lines` is whether a file that was there before is no longer all there (see
+    `lost_lines`); `switches_off` is whether an old test file was given a line that switches a
+    test off.
     """
 
     path: str
@@ -921,11 +1255,14 @@ class FileChange:
     removed: int = 0
     old_lines: int = 0
     stops_early: str | None = None
+    loses_lines: bool = False
+    switches_off: bool = False
 
 
 @dataclass(frozen=True)
 class Verdict:
-    """The lane of a change and why. `found_lane` is the lane before any label moved it."""
+    """The lane of a change and why. `found_lane` is the lane before any label moved it;
+    `tests_changed` is the tests that already existed and are not as they were."""
 
     lane: str
     reasons: tuple[str, ...]
@@ -933,6 +1270,7 @@ class Verdict:
     records: tuple[str, ...]
     emergency: bool
     found_lane: str = ""
+    tests_changed: tuple[str, ...] = ()
 
 
 def matches(path: str, pattern: str) -> bool:
@@ -981,6 +1319,22 @@ def git_text(root: Path, *args: str) -> str:
     return done.stdout.decode("utf-8", "replace")
 
 
+def check_hooks(root: Path) -> list[str]:
+    """The note that the hooks are off, unless git would run all three or none are expected.
+
+    Git names the folder itself, so a worktree and `core.hooksPath` are both right.
+    """
+    if any(os.environ.get(name) for name in NO_HOOKS_EXPECTED):
+        return []
+    try:
+        folder = git_text(root, "rev-parse", "--git-path", "hooks").removesuffix("\n")
+    except LaneUnknownError:  # Not a git repo, or no git: there are no hooks to switch on.
+        return []
+    hooks = [root / folder / name for name in HOOK_NAMES]
+    on = all(hook.is_file() and os.access(hook, os.X_OK) for hook in hooks)
+    return [] if on else [HOOKS_OFF]
+
+
 Counts = tuple[int, int]  # (lines added plus lines taken out, lines taken out)
 
 
@@ -1007,11 +1361,16 @@ def numstat_entries(output: str) -> list[tuple[str, str | None, Counts | None]]:
 
 @dataclass(frozen=True)
 class Blobs:
-    """The old and new blob of a changed file (None for a side with no file), and if deleted."""
+    """The old and new blob of a changed file (None for a side with no file), and if deleted.
+
+    `retyped` is whether a file became a link or a submodule, or the other way round. Its blob
+    can stay the same: a link's blob is the path it leads to.
+    """
 
     old: str | None
     new: str | None
     deleted: bool
+    retyped: bool = False
 
 
 def blob_name(mode: str, sha: str) -> str | None:
@@ -1031,7 +1390,7 @@ def raw_entries(output: str) -> dict[str, Blobs]:
         if status[0] in "RC":
             path = next(items)
         old, new = blob_name(old_mode, old_sha), blob_name(new_mode, new_sha)
-        found[path] = Blobs(old, new, status == "D")
+        found[path] = Blobs(old, new, status == "D", status[0] == "T")
     return found
 
 
@@ -1122,13 +1481,59 @@ def early_end_word(
     return next(found, None)
 
 
+def switches_test_off(
+    path: str, old: str | None, blobs: Blobs, contents: Mapping[str, bytes]
+) -> bool:
+    """Whether a test file that already existed was given a line that switches a test off."""
+    if blobs.old is None or blobs.new is None or not is_test_file(old or path):
+        return False
+    lines = added_lines(contents.get(blobs.old, b""), contents.get(blobs.new, b""))
+    script = SCRIPT_NAME.fullmatch(path) is not None
+    return any(
+        SWITCHES_OFF.search(line) or (script and SCRIPT_SWITCHES_OFF.search(line)) for line in lines
+    )
+
+
+def git_lines(content: bytes) -> list[bytes]:
+    """The lines of a file as git splits them, whether or not the last one is finished."""
+    return content.removesuffix(b"\n").split(b"\n") if content else []
+
+
+def lost_lines(old: str | None, removed: int, blobs: Blobs, contents: Mapping[str, bytes]) -> bool:
+    """Whether a file that was there before was deleted, renamed, swapped for a link or a
+    submodule, or had a line changed or taken out. A binary file, whose lines cannot be
+    counted, counts when it is not the same.
+
+    The lines are compared here, not taken from git's count, which also counts a last line
+    that only gained its line break.
+    """
+    if old is not None or blobs.deleted or blobs.retyped:
+        return True
+    if blobs.old is None:  # A new file, or a submodule, for which git counts one line.
+        return removed > 0
+    before = contents.get(blobs.old, b"")
+    after = contents.get(blobs.new, b"") if blobs.new is not None else b""
+    if is_binary(before) or is_binary(after):
+        return blobs.old != blobs.new
+    rest = iter(git_lines(after))
+    return not all(line in rest for line in git_lines(before))  # `in` moves `rest` along.
+
+
 def changed_files(root: Path, base: str, head: str) -> list[FileChange]:
     """The files changed from the merge base of `base` and `head` to `head`.
 
-    No `.gitattributes` file (committed or not) can hide lines: see `counted_lines`.
+    No `.gitattributes` file (committed or not) can hide lines: see `counted_lines`. Nor can
+    `ignore = all` in `.gitmodules` hide a submodule.
     """
     span = f"{base}...{head}"
-    options = ("-z", "--find-renames", "--no-ext-diff", "--no-textconv", "--no-color")
+    options = (
+        "-z",
+        "--find-renames",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "--ignore-submodules=none",
+    )
     numstat = git_text(root, "diff", "--numstat", "--text", *options, span, "--")
     raw = raw_entries(git_text(root, "diff", "--raw", "--no-abbrev", *options, span, "--"))
     shas = [sha for blobs in raw.values() for sha in (blobs.old, blobs.new) if sha is not None]
@@ -1140,13 +1545,26 @@ def changed_files(root: Path, base: str, head: str) -> list[FileChange]:
         whole = old_file_lines(old, blobs, contents)
         stops = early_end_word(path, old, blobs, contents)
         deleted = old is None and blobs.deleted
-        changes.append(FileChange(path, old, lines, deleted, removed, whole, stops))
+        loses = lost_lines(old, removed, blobs, contents)
+        off = switches_test_off(path, old, blobs, contents)
+        changes.append(FileChange(path, old, lines, deleted, removed, whole, stops, loses, off))
     return changes
 
 
 def touched(change: FileChange) -> tuple[str, ...]:
     """Both paths of a rename, so a move out of a careful folder still counts."""
     return (change.path,) if change.old_path is None else (change.path, change.old_path)
+
+
+def changed_tests(changes: Sequence[FileChange]) -> tuple[str, ...]:
+    """The tests that already existed and were changed, deleted, renamed or switched off, by
+    the path they had. A test file with only other lines added is not one of them."""
+    return tuple(
+        change.old_path or change.path
+        for change in changes
+        if is_test_file(change.old_path or change.path)
+        and (change.loses_lines or change.switches_off)
+    )
 
 
 def first_match(changes: Sequence[FileChange], patterns: Sequence[str]) -> str | None:
@@ -1275,9 +1693,34 @@ def early_end_use(changes: Sequence[FileChange]) -> str | None:
     return None
 
 
-def careful_hits(changes: Sequence[FileChange], lanes: Lanes) -> list[str]:
+class Protected(NamedTuple):
+    """The tests the what-works lists name, and why that is not all of them (None if it is)."""
+
+    paths: tuple[str, ...]
+    unread: str | None
+
+
+def is_protected(path: str, protected: Sequence[str]) -> bool:
+    """Whether the what-works list names this test, or a folder it is in. Its paths are plain
+    ones from the project's top folder, never patterns. A listed folder can itself be a
+    submodule, which git names without the last `/`."""
+    return any(path == p or (p.endswith("/") and f"{path}/".startswith(p)) for p in protected)
+
+
+def what_works_hits(changes: Sequence[FileChange], protected: Sequence[str]) -> list[str]:
+    """The first protected test the change alters, and the list itself if it loses a line."""
+    hits = [path for path in changed_tests(changes) if is_protected(path, protected)][:1]
+    if any(c.loses_lines and (c.old_path or c.path) == WHAT_WORKS for c in changes):
+        hits.append(WHAT_WORKS)
+    return [f"what works ({path})" for path in hits]
+
+
+def careful_hits(
+    changes: Sequence[FileChange], lanes: Lanes, protected: Sequence[str] = ()
+) -> list[str]:
     """`item (first matching path)` for every careful item the change touches. A test file
-    given a line that can stop the test run early counts as a guard rail too."""
+    given a line that can stop the test run early counts as a guard rail too. `protected` is
+    the tests the what-works list names."""
     hits: list[str] = []
     for name, patterns in careful_items(lanes):
         path = first_match(changes, patterns)
@@ -1285,7 +1728,7 @@ def careful_hits(changes: Sequence[FileChange], lanes: Lanes) -> list[str]:
             hits.append(f"{name} ({path})")
         if name == "guard rails" and (use := early_end_use(changes)) is not None:
             hits.append(f"{name} ({use})")
-    return hits
+    return hits + what_works_hits(changes, protected)
 
 
 def area_label(name: str) -> str:
@@ -1323,16 +1766,29 @@ def normal_reasons(changes: Sequence[FileChange], lanes: Lanes, history: QuickHi
     return reasons + area_reasons(by_area, history)
 
 
-def classify(changes: Sequence[FileChange], lanes: Lanes, history: QuickHistory) -> Verdict:
-    """The lane from the changed files alone: careful beats normal beats quick."""
+def classify(
+    changes: Sequence[FileChange],
+    lanes: Lanes,
+    history: QuickHistory,
+    protected: Protected,
+) -> Verdict:
+    """The lane from the changed files alone: careful beats normal beats quick. When a
+    what-works list cannot be read, every change is careful."""
+    reasons = careful_hits(changes, lanes, protected.paths)
+    if protected.unread is not None:
+        reasons.insert(0, protected.unread)
+    lane = "careful"
+    if not reasons:
+        reasons = normal_reasons(changes, lanes, history)
+        lane = "normal" if reasons else "quick"
+    return verdict_for(changes, lane, reasons)
+
+
+def verdict_for(changes: Sequence[FileChange], lane: str, reasons: Sequence[str]) -> Verdict:
+    """The verdict on these changes for a lane already chosen, before any label."""
     lines = sum(lines_by_area(changes).values())
-    records = review_records(changes)
-    hits = careful_hits(changes, lanes)
-    if hits:
-        return Verdict("careful", tuple(hits), lines, records, False, "careful")
-    reasons = normal_reasons(changes, lanes, history)
-    lane = "normal" if reasons else "quick"
-    return Verdict(lane, tuple(reasons), lines, records, False, lane)
+    records, tests = review_records(changes), changed_tests(changes)
+    return Verdict(lane, tuple(reasons), lines, records, False, lane, tests)
 
 
 def apply_labels(verdict: Verdict, labels: Collection[str]) -> Verdict:
@@ -1361,26 +1817,42 @@ def lane_body(verdict: Verdict, found: str) -> str:
     if found == "quick" or not verdict.reasons:
         word = "line" if verdict.lines == 1 else "lines"
         return f"{verdict.lines} {word}, nothing on the careful list"
-    if found == "careful" and verdict.reasons != (NO_CAREFUL_LIST,):
-        return "touches " + ", ".join(verdict.reasons)
-    return "; ".join(verdict.reasons)
+    if found != "careful":
+        return "; ".join(verdict.reasons)
+    said = [reason for reason in verdict.reasons if reason in BASE_REASONS]
+    touches = [reason for reason in verdict.reasons if reason not in BASE_REASONS]
+    return "; ".join(said + (["touches " + ", ".join(touches)] if touches else []))
+
+
+def tests_note(tests: Sequence[str]) -> str:
+    """The sentence that names the tests that already existed and changed; "" for none."""
+    if not tests:
+        return ""
+    more = len(tests) - TESTS_NAMED
+    named = ", ".join(tests[:TESTS_NAMED]) + (f" and {more} more" if more > 0 else "")
+    return f" Changes tests that already existed: {named}."
 
 
 def sentence(verdict: Verdict) -> str:
-    """The lane and its reason in one plain sentence, with a note for each label used.
+    """The lane and its reason in one plain sentence, then the tests that already existed and
+    changed, then a note for each label used. Always one line: a line break in a file's name
+    shows as a space, and so does each control or invisible character.
 
     The emergency note shows only when the emergency counts (ruling R16): the change is not
     quick and has no review record yet, so its review is still due.
     """
     found = verdict.found_lane or verdict.lane
     text = f"{verdict.lane.capitalize()}: {lane_body(verdict, found)}."
+    text += tests_note(verdict.tests_changed)
     if rank(verdict.lane) > rank(found):
         text += f" Moved up by the label lane:{verdict.lane}."
     elif rank(verdict.lane) < rank(found):
         text += " The owner moved it down to Quick (label lane:quick)."
     if verdict.emergency and verdict.lane != "quick" and not verdict.records:
         text += " Emergency: the review is due within one day."
-    return text
+    hidden = ("Cc", "Cf", "Zl", "Zp")  # As scripts/merge cleans the names GitHub gives.
+    line = " ".join(text.splitlines())
+    return "".join(" " if unicodedata.category(char) in hidden else char for char in line)
 
 
 def hint(which: str) -> str:
@@ -1413,8 +1885,35 @@ def base_lanes(root: Path, base_sha: str, base: str) -> Lanes | None:
         raise LaneUnknownError(what) from error
 
 
+def protected_paths(root: Path, sha: str) -> tuple[str, ...] | None:
+    """Every test path in one commit's what-works list, never the working tree's. Empty when
+    the commit has no list; None when it has one that cannot be read."""
+    if not git_text(root, "ls-tree", "--full-tree", "-z", sha, "--", WHAT_WORKS):
+        return ()
+    done = git(root, "cat-file", "blob", f"{sha}:{WHAT_WORKS}")
+    if done.returncode != 0:
+        return None
+    try:
+        features = approved_features(done.stdout.decode("utf-8"))
+    except ValueError:  # Also a UnicodeDecodeError.
+        return None
+    return tuple(path for feature in features for path in feature.tests)
+
+
+def protected_tests(root: Path, base_sha: str, head_sha: str) -> Protected:
+    """The tests listed in the base commit or where the change started from it. A test renamed
+    on the base since then has its old path only in the older list, and git carries a change
+    to the old path into the renamed file."""
+    starts = git_text(root, "merge-base", "--all", base_sha, head_sha).split()
+    lists = [(protected_paths(root, base_sha), LIST_UNREADABLE)]
+    lists += [(protected_paths(root, s), START_LIST_UNREADABLE) for s in starts if s != base_sha]
+    paths = tuple(path for found, _ in lists for path in found or ())
+    return Protected(paths, next((why for found, why in lists if found is None), None))
+
+
 def lane_verdict(root: Path, base: str, head: str) -> Verdict:
-    """The lane of the change from `base` to `head`, judged by the base commit's careful list."""
+    """The lane of the change from `base` to `head`, judged by the base commit's careful list
+    and the what-works lists `protected_tests` reads."""
     base_sha = resolve(root, base, "base")
     head_sha = resolve(root, head, "head")
     if git_text(root, "rev-parse", "--is-shallow-repository").strip() == "true":
@@ -1424,10 +1923,9 @@ def lane_verdict(root: Path, base: str, head: str) -> Verdict:
     lanes = base_lanes(root, base_sha, base)
     changes = changed_files(root, base_sha, head_sha)
     if lanes is None:
-        lines = sum(lines_by_area(changes).values())
-        records = review_records(changes)
-        return Verdict("careful", (NO_CAREFUL_LIST,), lines, records, False, "careful")
-    return classify(changes, lanes, quick_lines_since_review(root, base_sha))
+        return verdict_for(changes, "careful", (NO_CAREFUL_LIST,))
+    history = quick_lines_since_review(root, base_sha)
+    return classify(changes, lanes, history, protected_tests(root, base_sha, head_sha))
 
 
 def run_lane(root: Path, base: str, head: str, labels: str, machine: bool) -> int:
@@ -1532,6 +2030,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-trailer", action="store_true", help="Check the first line only (Dependabot)."
     )
     commands.add_parser("pre-push", parents=[common], help="Refuse a push to main.")
+    commands.add_parser("hooks", parents=[common], help="Say so if the git hooks are off.")
     rec = commands.add_parser("record", parents=[common], help="Copy results into QUALITY.md.")
     rec.add_argument("report", type=Path, nargs="?", help="The report scripts/check wrote.")
     rec.add_argument(
@@ -1569,6 +2068,15 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="What `pytest --collect-only -q` printed before the run.",
     )
+    swap = commands.add_parser(
+        "swap-tests", parents=[common], help="Every adapter has a stand-in and swap tests."
+    )
+    swap.add_argument("--adapters", type=Path, required=True, help="The adapters folder.")
+    swap.add_argument("--tests", type=Path, required=True, help="The swap tests folder.")
+    swap.add_argument("--kind", required=True, choices=sorted(SWAP_KINDS))
+    commands.add_parser(
+        "what-works", parents=[common], help="Every approved feature's tests exist."
+    )
     lane = commands.add_parser("lane", parents=[common], help="Say which lane a change takes.")
     lane.add_argument("--base", required=True, help="The branch it merges into (origin/main).")
     lane.add_argument("--head", default="HEAD", help="The change's last commit (default HEAD).")
@@ -1598,11 +2106,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         return run_commit_msgs(root, args.base, args.head, args.exempt)
     if args.command == "needs-run":
         return run_needs_run(root, args.base, args.workdir)
+    if args.command == "swap-tests":
+        return run_swap_tests(args.adapters, args.tests, args.kind)
+    if args.command == "what-works":
+        return run_what_works(root)
     commands: dict[str, Callable[[], list[str]]] = {
         "structure": lambda: check_structure(root),
         "adapters": lambda: check_adapters(root),
         "workflows": lambda: check_workflows(root),
         "pre-push": lambda: check_pre_push(os.environ.get("PRE_COMMIT_REMOTE_BRANCH")),
+        "hooks": lambda: check_hooks(root),
         "record": lambda: record(root, args.report, args.note),
         "commit-msg": lambda: check_commit_msg(args.file, trailer=not args.no_trailer),
         "test-results": lambda: check_test_results(args.qid, args.file, args.collected),

@@ -1,5 +1,121 @@
 # Changelog
 
+## 1.3.0 - 2026-12-30
+
+Swappable parts, local checks first, and protect what works. A full project chooses its overall shape on purpose and keeps every outside library, database and service behind its own adapter. Problems are caught on your computer before they reach GitHub. AI agents are told what is approved and must keep working. The decisions are in `docs/adr/ADR-0017-architecture-shape-and-swappable-parts.md` and `docs/adr/ADR-0018-local-first-and-protect-what-works.md`. There is no 1.2.0 here: its changes are part of this release.
+
+### Overall shape
+
+- Step 3 gains "Overall shape": the owner picks one program, one program of clean modules (the default), separate services or something else from a decision table, and writes down the split triggers that would change it. Step 1 asks who might use it later; if others might, step 3 says whether the core records whose data each thing is.
+- Principle 4 changes: it now ends "and every outside library sits behind its own adapter".
+- The technology decision table's row "How hard to swap out later" is now "Exit plan: how we'd swap it, and roughly what it costs", and the decision record template gains an "Exit plan" section.
+
+### Swappable parts, checked by machine
+
+- Five new questions: CQ-8 (feature modules meet only through their front doors), CQ-9 (outside libraries are imported only in their adapter), RE-6 (every adapter has a stand-in and swap tests), SE-7 (settings and keys are read in one place) and EX-5 (the shape decision is written down). Small tools get only SE-7.
+- Python: import-linter answers CQ-8 and CQ-9 with two contract types in `server/boundaries.py`, and semgrep answers SE-7. CQ-6 now runs `lint-imports --contract core-inward`.
+- `playbook init` refuses a project name whose package would be `boundaries`, since that package would hide `server/boundaries.py` and the CQ-8 and CQ-9 checks could not load.
+- TypeScript web: dependency-cruiser answers CQ-8 and CQ-9 (`web/depcruise-front-doors.json`, `web/depcruise-outside-packages.json`), and semgrep answers SE-7. The web layout gains `src/adapters/`.
+- A new `swap-tests` command in the project checker fails when an adapter has no stand-in or no swap tests, or sits loose in the adapters folder, and when the folder the adapters folder should be in does not exist (a wrong path). The settings adapter is exempt, and so are folders whose names start with `_` and folders left holding only `__pycache__` or hidden entries.
+- Python test files may share a name in different test folders, such as `tests/test_geocoder.py` and `tests/swap/test_geocoder.py`: pytest runs with `--import-mode=importlib`. Test files can then no longer import each other; shared fixtures go in `conftest.py`.
+- New projects start with ports and a settings adapter (small tools: a settings module). The adapters folder's README walks through a worked adapter example with its stand-in and swap tests; it is README text, not code in the project.
+- CQ-9 fails by default: an outside library anywhere it is not allowed fails, including one nobody listed. The list of approved helpers starts empty, and each entry needs the owner's approval.
+- The review checklist asks reviewers about shape, front doors, database tables, outside libraries, swap tests, data shapes, settings and exit plans.
+- Sample projects prove each new check passes a clean project and fails a planted violation.
+- The settings files of the new checks are guard rails in every project, so a change to one is careful.
+
+### Checks on your computer first
+
+- The full check runs before every push (`scripts/push-check`, run by the pre-push hook). If a check fails, or something is not committed, the push stops and says what to do.
+- A commit that already passed `scripts/check --base origin/main` is not checked again, unless `main` has moved. A push to `main` is still refused, and pushing a tag runs no check.
+- `scripts/check` and `scripts/doctor` say so when the automatic checks are off in this copy of the project, and how to switch them on (`scripts/setup`).
+- A Claude Code cloud session with one project open switches the checks on by itself (`scripts/cloud-start`, run from `.claude/settings.json`), and says in one line whether it worked. It changes nothing on GitHub. In any other cloud session, run `scripts/setup` first.
+- When `gitleaks` is missing, `scripts/check`, `scripts/doctor` and the start of a cloud session point to "Install gitleaks" in `docs/setup/README.md`, which has the steps for a Mac and for Linux. Without it every push is stopped.
+- `scripts/setup --no-protection` sets up everything but branch protection.
+- In `scripts/merge` and the lane sentence, a hidden or control character in a name shows as a space, so a name cannot change what your screen shows.
+- The `review` skill can review a branch before it has a pull request (in Gemini CLI: `/playbook:review` with no number). Normal and careful changes need this local review; quick ones do not. The reviewer is another company's AI when one is installed. The review record has a line for it.
+- `AGENTS.md` says to look whether the checks are on before the first commit, and to open a pull request only when the work is ready. `playbook/02-process.md` lists the seven steps from commit to merge.
+
+### Fewer GitHub minutes
+
+- This repo's own CI now checks each pull request update once instead of twice. New projects were already set up this way.
+- In new projects the slow checks run once a week (Mondays, 03:17 UTC), not every night. They still run when a release tag is pushed, and by hand with `scripts/check --all`.
+- The weekly run also covers the dependency audit. When nobody is changing the project, a newly found security hole in a package may take up to a week to show, instead of a day.
+
+### A backup merge, for when GitHub has no minutes
+
+- Say "backup merge", and the AI tool runs `scripts/merge --backup <number>`. A plain "merge" never does this.
+- It works only if GitHub never started the checks, because of payments or the spending limit. A check that really failed is refused, even if someone ran it again since. So is a pull request from another repo.
+- The full check then runs on your computer, in a fresh copy with the change merged into the latest `main`. The lane and the review record count as usual.
+- Afterwards it opens an issue, "Re-check main on GitHub", that names the checks GitHub never ran. `scripts/merge` reminds you each time it runs until that issue is closed.
+
+### Protect what works
+
+- Every project, small or full, has `docs/what-works.md`: one line for each feature the owner has approved, the tests that protect it and the date.
+- `scripts/check` fails if a test the list names is missing or has no tests in it (new question RE-7). A feature with no tests yet can say `none yet`: that passes, but every run names it.
+- `AGENTS.md` has two new short sections, "Read first" and "Protect what works". They tell every AI agent what is approved, to ask before changing how it behaves, and not to fix other things along the way.
+- The lane sentence names each test that already existed and was changed, deleted, renamed, swapped for a link or switched off (for example with `pytest.mark.skip` or `test.skip(`). New tests, and other lines added to old ones, are not named. The lane stays the same.
+- If the list names that test, the change is careful, and `lane:quick` cannot lower it. Changing or removing a line of the list is careful too; adding one is not.
+- The list is read from `main`, and from the point on `main` where the branch started, so a change cannot take a test off the list to get around this. If either list cannot be read, the change is careful.
+- The review checklist asks whether an approved feature behaves differently now.
+
+### Upgrading
+
+Nothing changes in an existing project by itself, and `playbook audit` does not show what is new inside the files a project already has. So compare a fresh 1.1.1 project with a fresh 1.3.0 one, and copy over what differs. A project made with 1.1.0 can follow these steps too: use `v1.1.0` in place of `v1.1.1`. Do steps 2 to 4 in one change; it is careful, because it touches the guard rails.
+
+1. **Make the two fresh projects,** in an empty folder outside the project. Give both the project's own name, owner, size and languages, `--product` for each product kind it has (such as `--product web-app`), and `--screens`, `--ai-agent` or `--runs-live` if it was made with them. For example:
+
+   ```
+   git clone --branch v1.1.1 https://github.com/SutraNayan/ai-engineering-playbook.git playbook-1.1.1
+   git clone --branch v1.3.0 https://github.com/SutraNayan/ai-engineering-playbook.git playbook-1.3.0
+   uv run --no-dev --project playbook-1.1.1 playbook init old --name "My project" --owner "Your Name" --size full --language python-service
+   uv run --no-dev --project playbook-1.3.0 playbook init new --name "My project" --owner "Your Name" --size full --language python-service
+   ```
+
+2. **Copy the two folders nobody fills in:** `cp -R new/scripts new/.agents path/to/project/`. If the project changed one of those files itself, put its own change back.
+3. **Copy every other line that differs.** `diff -ruN -x scripts -x .agents old new` shows them: a line starting with `-` goes, a line starting with `+` comes. Make the same change in the project's own file, and keep the lines the project wrote itself.
+   - Copy every new file and folder too: `diff` shows them in full, with only `+` lines. A full project gets the most, such as `docs/03-architecture.md`'s new sections, `server/boundaries.py`, the `.semgrep` settings, `core/ports`, the settings adapter and the `tests/swap` folder.
+   - `docs/what-works.md` is new, and `scripts/check` fails without it. First write tests for what already works, then list each feature the owner has approved with its tests. Where there are no tests yet, write `none yet`.
+   - The "Status" line in `AGENTS.md`: keep the project's own.
+4. **Run `scripts/check`.** It must end with "All checks passed".
+5. **Run `scripts/setup` in every copy and worktree of the project,** so the new check runs before a push there.
+
+**What a full project has to do for the shape rules.** Step 3 above brings the new checks in. They will fail until these are true:
+
+- **The shape and the review checklist (full projects).** Write the "Overall shape" section in `docs/03-architecture.md`: the decision table, the split triggers and a link to its decision record (EX-5). Add "Who might use it later" to `docs/01-mental-model.md`. In `docs/adr/template.md`, rename the decision table's row "How hard to swap out later" to "Exit plan: how we'd swap it, and roughly what it costs" and add an "## Exit plan" section; `docs/05-technology-map.md` names that row too.
+- **New guard rails.** The checker now always treats these five files as guard rails, so a change to one is careful even though an older `.playbook/map.toml` does not list them: `server/boundaries.py`, `server/.semgrep/settings.yml`, `web/depcruise-front-doors.json`, `web/depcruise-outside-packages.json` and `web/.semgrep/settings.yml`. The lane check uses the checker on the base branch, so this starts once the new checker has been merged.
+- **Python live swap tests.** Also copy two lines from `[tool.pytest.ini_options]` in the new `server/pyproject.toml`: `addopts = "--import-mode=importlib -m 'not contract_live'"` and the `markers` line for `contract_live`. Without `addopts`, the tests against the real services, which may cost money, run on every check, and a swap test with the same file name as another test stops the run. If a test file imports another test file, move what it shares into `conftest.py` first.
+- **Web, the new folder.** `web/src/adapters/` needs its own `[[folder]]` entry in `.playbook/map.toml` (copy it from the scratch project's map), or the structure check fails. A full project also needs a row for it in the "Where things live" table in `docs/03-architecture.md`.
+- **Python, CQ-6.** If `.playbook/checks.tsv` is refreshed, CQ-6 runs `lint-imports --contract core-inward`. An older `server/pyproject.toml` has no contract with that id, so add the line `id = "core-inward"` to its existing "core imports nothing from actions, adapters or api" contract.
+- **Web, CQ-6 is stricter.** The new `web/.dependency-cruiser.json` also forbids the core from importing `adapters/`, and counts type-only imports. If the core imports a type from `api/`, CQ-6 starts failing: define that shape in `core/` and have `api/` translate to it.
+- **Web, CQ-9 and virtual modules.** CQ-9 fails on a bare import it cannot resolve. A build plugin's virtual module (`virtual:…`, `~icons/…`) imported by screen code therefore fails. Either move the import into an adapter in `src/adapters/`, or have the owner approve an exception: widen the third rule's `pathNot` in `web/depcruise-outside-packages.json`, for example from `^[./]` to `^([./]|virtual:|~icons/)`, and record it in a decision record. It is a careful change.
+- **Outside libraries already in the code.** Each one outside the allowed places fails CQ-9: move it behind an adapter, or have the owner approve it as a core helper or screen library.
+- **Imports past a front door** fail CQ-8: import from the module's `__init__.py` or `index.ts` instead.
+- **Adapters** need their own folder, whose name does not start with `_` (the check skips those), a stand-in and swap tests (RE-6).
+- **Environment reads** move into the settings adapter, or a small tool's settings module (SE-7).
+
+### Known limits
+
+- No test, no protection: an approved feature that breaks in a way no test covers is not noticed.
+- A line added around or below an old test can still switch it off unseen (a second test with the same name, `"""` around the file, an early `return`). The reviewer checks for this.
+- With several projects open in one cloud session, the checks do not switch on by themselves.
+- With one project open, the checks have not yet been seen switching on by themselves in a real new cloud session. Running the same script by hand worked.
+- After a backup merge, no independent computer has checked `main` until GitHub does.
+- Where branch protection is on, GitHub refuses a backup merge. Wait until GitHub can run its checks, and never switch protection off.
+- A backup of a Dependabot pull request is refused, because only GitHub can vouch for its commits.
+- The backup looks for GitHub's own message about payments. If GitHub changes the wording, the backup refuses.
+- In a backup, the pull request's code runs on your computer with your own access.
+- No backup merge has been made for real yet, and the scripts have not been run on a Mac.
+- An import whose name is worked out while the program runs (`importlib.import_module`, `await import(name)`) is not seen.
+- A database, file store or network service reached through the standard library or a global (`sqlite3`, `urllib`, `socket`, `fetch`, `localStorage`, `open`) is not seen: the core may import the standard library, and globals need no import. Reviewers check that each sits in an adapter.
+- "A module never reads another module's database tables" is checked by reviewers only.
+- The approved helper and screen-library lists are only as good as the owner's approvals, and a library is not tied to one particular adapter; reviewers check that.
+- The settings check misses a read that renames on the way, such as `const { env: e } = process`.
+- The web outside-package check leaves out `.d.ts` files.
+- The web live swap tests run by a convention (`vitest --mode contract-live` with `describe.runIf`), not registered in any settings file.
+- dependency-cruiser's exit code is its number of errors, so exactly 256 errors (or a multiple) would read as success.
+- The limits of 1.1.0 and 1.0.0 below still apply.
+
 ## 1.1.1 - 2026-12-30
 
 The project's needs choose the technology. The decision is in `docs/adr/ADR-0019-needs-choose-the-technology.md`.

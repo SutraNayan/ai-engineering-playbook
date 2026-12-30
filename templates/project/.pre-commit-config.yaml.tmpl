@@ -1,4 +1,4 @@
-# Checks that run on your computer before each commit, written by `playbook init`
+# Checks that run on your computer before each commit and push, written by `playbook init`
 # from playbook $version. scripts/setup installs these hooks, all three hook types
 # listed below, once per copy of the repo.
 #
@@ -9,7 +9,9 @@
 # - playbook-pre-push refuses a push to main (EN-3): changes reach main only
 #   through a pull request and scripts/merge. pre-commit names the branch being
 #   pushed to in PRE_COMMIT_REMOTE_BRANCH (https://pre-commit.com/, "pre-push",
-#   checked 2026-12-08).
+#   checked 2026-12-08). fail_fast stops there, so the full check does not run.
+# - playbook-push-check runs the full check, scripts/check, on what is being pushed
+#   (EN-1). If a check fails, the push stops.
 default_install_hook_types: [pre-commit, commit-msg, pre-push]
 default_stages: [pre-commit]
 repos:
@@ -33,3 +35,12 @@ $precommit_hooks
         stages: [pre-push]
         pass_filenames: false
         always_run: true
+        fail_fast: true
+      - id: playbook-push-check
+        name: full check before a push (EN-1)
+        entry: scripts/push-check
+        language: system
+        stages: [pre-push]
+        pass_filenames: false
+        always_run: true
+        verbose: true

@@ -2,7 +2,7 @@
 #
 # The job named "check" runs scripts/setup --ci and then scripts/check on a fresh
 # Linux machine. scripts/merge and branch protection wait for it by that name.
-# It runs on every pull request and every push to main. Nightly, and when a
+# It runs on every pull request and every push to main. Weekly, and when a
 # release tag (v1.2.0 and so on) is pushed, it runs scripts/check --all, which adds
 # the slow checks. If it fails on main, the "alarm" job opens an issue.
 #
@@ -16,8 +16,8 @@ on:
     tags: ['v*']
   pull_request:
   schedule:
-    # Every night at 03:17 UTC, a minute GitHub is less busy than the hour.
-    - cron: '17 3 * * *'
+    # Mondays at 03:17 UTC, a minute GitHub is less busy than the hour.
+    - cron: '17 3 * * 1'
 
 permissions:
   contents: read
@@ -79,7 +79,7 @@ $ci_steps
     permissions:
       issues: write
     steps:
-      # One open issue at a time: if one already says main is broken (say the nightly
+      # One open issue at a time: if one already says main is broken (say the weekly
       # run fails again), add a comment to it instead of opening another.
       - name: Open an issue saying main is broken
         env:

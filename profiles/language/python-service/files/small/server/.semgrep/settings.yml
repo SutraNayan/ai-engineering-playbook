@@ -1,0 +1,27 @@
+# Settings and keys are read in one place (SE-7): only settings.py reads environment
+# variables. Every other module takes plain values from the Settings object that
+# load_settings returns.
+#
+# The rule matches code, not comments or strings, and follows `from os import environ` and
+# `import os as o`. Only the package is scanned, so tests may set the environment.
+# Confirmed on 2026-12-26 against https://docs.semgrep.dev/writing-rules/rule-syntax (the
+# required keys id, message, severity, languages and one pattern operator; pattern-either;
+# paths.exclude, whose glob without a slash, settings.py, is unanchored, so it matches the
+# package's settings.py whatever the package is called) and with semgrep 1.188.0:
+# `semgrep scan --validate` accepts the file and lists HIGH among the severities, and a scan
+# found each of the reads above and none in settings.py.
+rules:
+  - id: settings-read-in-one-place
+    languages: [python]
+    severity: HIGH
+    message: >-
+      SE-7: this code reads an environment variable outside settings.py →
+      read it in settings.py (load_settings) and pass the value in from Settings
+    pattern-either:
+      - pattern: os.environ
+      - pattern: os.environb
+      - pattern: os.getenv(...)
+      - pattern: os.getenvb(...)
+    paths:
+      exclude:
+        - "settings.py"

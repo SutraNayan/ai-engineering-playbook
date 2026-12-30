@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Switch the automatic checks on when a Claude Code cloud session starts. A cloud session
+# begins with a fresh copy of the project, where the git hooks are off. Works on macOS
+# bash 3.2 and Linux. It takes no options, and .claude/settings.json runs it.
+#
+# It always exits 0. It prints one line if it had to run the setup, and one if gitleaks, which
+# the check before each push needs, is missing (it does not install it). Otherwise it prints
+# nothing: whatever it prints is added to the AI's context. CLAUDE_CODE_REMOTE is "true" only
+# in a cloud session (https://code.claude.com/docs/en/hooks, checked 2026-12-29).
+set -u
+
+[ "${CLAUDE_CODE_REMOTE:-}" = true ] || exit 0
+
+cd "$(dirname "$0")/.." || exit 0
+
+# A cloud machine may set CI, where no hooks are expected. It needs them all the same.
+unset CI PLAYBOOK_SETUP_CI
+
+# Fails too when the checker cannot run yet, so that the setup runs, and when git will not
+# open the project: the checker says nothing then, so nobody can tell whether they are on.
+hooks_on() {
+  git rev-parse --git-dir >/dev/null 2>&1 &&
+    scripts/py scripts/playbook_check.py hooks >/dev/null 2>&1
+}
+
+# With the checks on, a push without gitleaks stops at the end of the full check. Say so now.
+say_if_gitleaks_is_missing() {
+  if grep -q gitleaks scripts/check 2>/dev/null && ! command -v gitleaks >/dev/null 2>&1; then
+    printf 'Every push will be stopped until gitleaks is installed: see "Install gitleaks" in docs/setup/README.md.\n'
+  fi
+}
+
+if hooks_on; then
+  say_if_gitleaks_is_missing
+  exit 0
+fi
+
+log=$(mktemp "${TMPDIR:-/tmp}/cloud-start.XXXXXX") || log=/dev/null
+# --no-protection: opening a session must not change settings on GitHub or docs/QUALITY.md.
+if scripts/setup --no-protection >"$log" 2>&1 </dev/null && hooks_on; then
+  printf 'The automatic checks are on.\n'
+  [ "$log" = /dev/null ] || rm -f "$log"
+  say_if_gitleaks_is_missing
+else
+  printf 'The automatic checks could not be switched on: run scripts/setup and read what it says.\n'
+fi
+exit 0
