@@ -516,3 +516,35 @@ def test_the_rules_name_no_front_end_framework() -> None:
         if path.is_file():
             text = path.read_text(encoding="utf-8")
             assert not re.search(r"\b(vite|next\.js|nextjs|react)\b", text, re.IGNORECASE), path
+
+
+# --- What a newcomer reads first ---
+
+
+def test_install_commands_name_this_release_and_lock_nothing() -> None:
+    version = (ROOT / "VERSION").read_text(encoding="utf-8").strip().removesuffix("-dev")
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    guide = (ROOT / "docs" / "setup" / "ai-tools.md").read_text(encoding="utf-8")
+    assert set(re.findall(r"--branch v(\d+\.\d+\.\d+)", readme)) == {version}
+    # A tag after the repo's name keeps the plugin on that version for good.
+    line = "claude plugin install playbook --marketplace SutraNayan/ai-engineering-playbook\n"
+    for text in (readme, guide):
+        assert line in text
+        assert "ai-engineering-playbook#v" not in text
+
+
+def test_the_shared_install_copies_skills_that_exist() -> None:
+    guide = (ROOT / "docs" / "setup" / "ai-tools.md").read_text(encoding="utf-8")
+    copied = re.findall(r'"\$tmp/skills/([a-z-]+)"', guide)
+    assert copied == ["start-a-project", "audit-a-project"]
+    for name in copied:
+        assert (ROOT / "skills" / name / "SKILL.md").is_file()
+
+
+def test_every_push_is_not_promised_a_check() -> None:
+    """Pushing a tag runs no check, so the promise is about branches."""
+    texts = [ROOT / "README.md", ROOT / "playbook" / "questions.toml"]
+    texts.append(ROOT / "playbook" / "01-questions.md")
+    for path in texts:
+        text = path.read_text(encoding="utf-8")
+        assert not re.search(r"every push(?! of a branch)", text), path

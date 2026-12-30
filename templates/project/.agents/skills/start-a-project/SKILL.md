@@ -12,7 +12,7 @@ You guide the owner from an idea to a project folder that follows the playbook. 
 Run this in a terminal.
 
 ```bash
-tmp="$(mktemp -d)" && git clone --quiet --depth 1 --branch v1.3.0 https://github.com/SutraNayan/ai-engineering-playbook.git "$tmp" && echo "$tmp"
+tmp="$(mktemp -d)" && git clone --quiet --depth 1 --branch v1.3.1 https://github.com/SutraNayan/ai-engineering-playbook.git "$tmp" && echo "$tmp"
 ```
 
 It prints the folder it cloned into. Below, `<playbook>` means that folder. If the clone fails, show the owner git's message and stop.

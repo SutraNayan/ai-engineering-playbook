@@ -456,6 +456,22 @@ def test_cli_init_prints_files_and_next_steps(
     assert "scripts/check" in out
 
 
+@pytest.mark.parametrize("size", ["small", "full"])
+def test_next_steps_are_short_and_in_the_order_that_works(tmp_path: Path, size: str) -> None:
+    opts = options(tmp_path, size=size)
+    init.init_project(opts)
+    text = init.next_steps(opts.target)
+    steps = [line for line in text.splitlines() if re.match(r"\d+\. ", line)]
+    assert len(steps) == 8
+    assert all(len(line) <= 220 for line in steps), max(steps, key=len)
+    assert "docs/setup/README.md" in text
+    # The first check fails until the careful list is confirmed, so that comes before it.
+    order = ["scripts/doctor", "scripts/setup", "confirmed_by_owner", "scripts/check", "Built-with"]
+    order.append("git push")
+    places = [text.index(word) for word in order]
+    assert places == sorted(places)
+
+
 def test_cli_init_refuses_full_folder(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     root = make_root(tmp_path)
     target = tmp_path / "old"

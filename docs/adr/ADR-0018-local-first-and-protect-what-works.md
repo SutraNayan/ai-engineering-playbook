@@ -95,3 +95,4 @@ Not a technology choice. Each part can be taken out on its own: the push hook, t
 - The alarm names tests so often that nobody reads it.
 
 ## Updates
+**2026-12-30, a fact, not a decision:** `scripts/doctor`, `scripts/setup`, `scripts/check` and the hooks before a commit and a push have now been run on a Mac, by hand, on one small Python project made with 1.3.0. They worked. `scripts/merge` and `scripts/cloud-start` have not been run there. `docs/known-limits.md` keeps the current list.

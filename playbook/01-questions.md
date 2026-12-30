@@ -96,7 +96,7 @@ The table below is generated from `playbook/questions.toml`. Do not edit it by h
 
 | ID | Question | Applies when | How it's answered | Evidence |
 |---|---|---|---|---|
-| EN-1 **S** | Checks run before every commit and every push | always | kit | The pre-commit hook blocks a commit while a quick check fails, and the pre-push hook blocks the push of a branch while any check fails, except the slow ones that run weekly. Pushing a tag runs no check. |
+| EN-1 **S** | Checks run before every commit and every push of a branch | always | kit | The pre-commit hook blocks a commit while a quick check fails, and the pre-push hook blocks the push of a branch while any check fails, except the slow ones that run weekly. Pushing a tag runs no check. |
 | EN-2 **S** | Checks run in CI | always | kit | The CI workflow runs the check command on every pull request, and its latest run is visible on the repo. |
 | EN-3 | AI agents never push to `main` | always | kit | A pre-push hook refuses a push to `main`, `AGENTS.md` forbids it, and `main` takes changes only through the merge helper; where GitHub allows branch protection, it blocks pushes too. |
 | EN-4 | Merges only through the helper that refuses failing checks | always | kit | The merge helper script refuses to merge while checks are failing, pending or missing. |

@@ -11,37 +11,54 @@ You need `uv`, `gitleaks`, `jq`, Node.js with npm (version 22.22.2 or later, 24.
 ### Claude Code
 
 1. Install Claude Code and sign in (run `claude` and follow the prompts).
-2. Add the playbook plugin, inside Claude Code:
-   - `/plugin marketplace add SutraNayan/ai-engineering-playbook#v1.3.0`
-   - `/plugin install playbook@engineering-playbook`
+2. In a terminal, run this (Claude Code 2.1.292 or later):
 
-### Gemini CLI
+   ```sh
+   claude plugin install playbook --marketplace SutraNayan/ai-engineering-playbook
+   ```
 
-1. Install Gemini CLI and sign in (run `gemini` and follow the prompts).
-2. Add the playbook extension, in a terminal:
-   - `gemini extensions install https://github.com/SutraNayan/ai-engineering-playbook --ref v1.3.0`
+### Codex, Gemini CLI, Antigravity and GitHub Copilot
+
+These tools read one shared folder of skills, `~/.agents/skills`, so one install covers them all.
+
+1. Install the tool and sign in.
+2. In a terminal, run this. It puts two skills in the folder, `start-a-project` and `audit-a-project`, and replaces older copies of those two:
+
+   ```sh
+   tmp="$(mktemp -d)" && git clone --quiet --depth 1 https://github.com/SutraNayan/ai-engineering-playbook.git "$tmp" && mkdir -p ~/.agents/skills && cp -R "$tmp/skills/start-a-project" "$tmp/skills/audit-a-project" ~/.agents/skills/
+   ```
+
+The other two skills, `review` and `merge`, come inside every project the playbook makes.
 
 If Gemini CLI will not sign in, see "Gemini CLI sign-in" below.
 
-### Codex
-
-1. Install Codex and sign in (run `codex` and follow the prompts).
-2. There is no plugin to add. Codex finds the playbook's commands in `.agents/skills/` inside each project the playbook made.
-
-### Antigravity
-
-1. Install Antigravity and sign in.
-2. There is no plugin to add in this release. Antigravity finds the playbook's commands in `.agents/skills/` (and the older `.agents/workflows/`) inside each project the playbook made.
-
 ## Then use it
 
-| Tool | Start a project | Audit a project |
-|---|---|---|
-| Claude Code | `/playbook:start-a-project` | `/playbook:audit-a-project` |
-| Gemini CLI | `/playbook:start` | `/playbook:audit` |
-| Codex, Antigravity | Start it in one of the tools above, or by hand with the commands in the [README](../../README.md#try-it) | In a project the playbook made, ask for the `audit-a-project` skill |
+| Tool | Start a project | Audit a project | Tried for real? |
+|---|---|---|---|
+| Claude Code | `/playbook:start-a-project` | `/playbook:audit-a-project` | Start: yes |
+| Codex | `$start-a-project` | `$audit-a-project` | Start: yes |
+| Gemini CLI | "Use the start-a-project skill" | "Use the audit-a-project skill" | Start: yes |
+| Antigravity | `/start-a-project` | `/audit-a-project` | Not yet |
+| GitHub Copilot | "Use the start-a-project skill" | "Use the audit-a-project skill" | Not yet |
 
 The start command asks you about the project in plain words, one step at a time.
+
+## Update it
+
+Nothing updates by itself.
+
+- **Claude Code:** in a terminal, run these two, then restart Claude Code. The first one matters: without it, the second says you already have the latest version.
+
+  ```sh
+  claude plugin marketplace update engineering-playbook
+  claude plugin update playbook@engineering-playbook
+  ```
+
+  To let Claude Code do it, open `/plugin`, go to **Marketplaces**, pick `engineering-playbook` and turn auto-update on.
+- **If you installed 1.3.0 or older with a `#v` at the end,** the plugin is locked to that version. Run `claude plugin marketplace remove engineering-playbook`, then install it again as above.
+- **The shared folder:** run the same install line again.
+- **Projects you have already made** stay on the version they started with, so an update can't break them. The [changelog](../../CHANGELOG.md) says how to upgrade one.
 
 ## Gemini CLI sign-in
 

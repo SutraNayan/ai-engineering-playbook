@@ -177,7 +177,7 @@ def test_the_adapter_notes_pin_the_release() -> None:
     number = tag.removeprefix("v")
     text = (ROOT / "docs" / "learn" / "ai-tool-adapters.md").read_text(encoding="utf-8")
     pins = re.findall(r"(?:engineering-playbook#|--ref |--branch |The tag `)(v\d+\.\d+\.\d+)", text)
-    assert pins == [tag] * 4
+    assert pins == [tag] * 3
     assert re.findall(r"`version` `(\d+\.\d+\.\d+)`", text) == [number] * 2
 
 
