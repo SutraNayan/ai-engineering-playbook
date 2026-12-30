@@ -48,7 +48,7 @@ The important part is the middle: **a script picks the lane, not the AI.** An ag
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git. First, get the playbook:
 
 ```sh
-git clone --branch v1.1.0 https://github.com/SutraNayan/ai-engineering-playbook.git
+git clone --branch v1.1.1 https://github.com/SutraNayan/ai-engineering-playbook.git
 ```
 
 **Audit a project you already have.** This only reads it and changes nothing:
@@ -73,7 +73,7 @@ To run these from inside your AI tool, see [Connect your AI tools](docs/setup/ai
 - It has more than 800 automatic tests, which cover 98% of the command's code.
 - Three sample projects are built from the templates, and each one has to pass its own checks.
 
-**It's still young.** Version 1.1.0 is from December 2026, and some parts haven't been proven in daily use. I keep an honest list in [What hasn't been proven yet](docs/known-limits.md).
+**It's still young.** Version 1.1.1 is from December 2026, and some parts haven't been proven in daily use. I keep an honest list in [What hasn't been proven yet](docs/known-limits.md).
 
 ## My role, and how AI helped
 

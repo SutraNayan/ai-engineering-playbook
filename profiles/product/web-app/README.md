@@ -1,6 +1,6 @@
 # Web app profile: how a web app's screens are checked
 
-For a web app: screens people open in a browser. It needs the TypeScript web profile, which holds the code in `web/`. Choosing it switches on the screens questions. Its files and checks are for full projects only: a small project with this profile gets the TypeScript web profile's small project and nothing more. A full project gets a first screen (`web/index.html`), the design tokens (`web/src/styles/tokens.css`), the first journey test (`web/e2e/home.spec.ts`) and the settings for each tool below.
+For a web app built with Vite: screens people open in a browser. For another framework, see step 5 in `playbook/02-process.md`. It needs the TypeScript web profile, which holds the code in `web/`. Choosing it switches on the screens questions. Its files and checks are for full projects only: a small project with this profile gets the TypeScript web profile's small project and nothing more. A full project gets a first screen (`web/index.html`), the design tokens (`web/src/styles/tokens.css`), the first journey test (`web/e2e/home.spec.ts`) and the settings for each tool below.
 
 | Question | The tool, in plain words | Who publishes it | Threshold | Gaps |
 |---|---|---|---|---|

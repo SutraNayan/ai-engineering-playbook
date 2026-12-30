@@ -6,7 +6,7 @@ Small tools (size S) answer only the questions marked **S** next to their ID: th
 
 How to read "how it's answered":
 
-- **profile**: a language or product profile supplies the check.
+- **profile**: a language or product profile supplies the check, or the project's own check when no profile fits (step 5).
 - **kit**: the project kit the playbook installs supplies it.
 - **review**: a reviewer confirms it and writes it in the review record.
 - **document**: a written document in a fixed place answers it; the path is shown.

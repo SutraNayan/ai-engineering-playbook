@@ -325,7 +325,7 @@ def _profile_answer(question: Question, comp: Composition) -> str:
     ]
     parts += [f"gap: {reason} ({who})" for qid, who, reason in comp.gaps if qid == question.id]
     if not parts:
-        return "gap: no chosen profile answers this yet"
+        return "gap: nothing answers this yet"
     threshold = comp.thresholds.get(question.id)
     if threshold is not None:
         parts.append(f"threshold: {_threshold(threshold)}")

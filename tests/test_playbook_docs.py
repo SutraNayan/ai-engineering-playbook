@@ -328,3 +328,36 @@ def test_changelog_names_the_added_guard_rails_under_1_1_0() -> None:
         "every line the file had before the move",
     ):
         assert needed in release, needed
+
+
+# --- The technology comes from the project's needs (ADR-0019) ---
+
+
+def test_a_missing_profile_never_decides_the_technology() -> None:
+    process = (ROOT / "playbook" / "02-process.md").read_text(encoding="utf-8")
+    step = process.split("## Step 5: Technology map", 1)[1].split("\n## ", 1)[0]
+    assert "**The project's needs choose the technology, never the playbook.**" in step
+    assert "never counts for or against an option" in step
+    assert "When no profile fits, nothing stops" in step
+    for place in ("checks.tsv", ".pre-commit-config.yaml", "setup.txt", "ci.yml", "guard_rails"):
+        assert place in step, place
+    template = (ROOT / "templates" / "project" / "docs" / "05-technology-map.md").read_text(
+        encoding="utf-8"
+    )
+    assert "never counts for or against an option" in template
+    for path in (
+        ROOT / "skills" / "start-a-project" / "SKILL.md",
+        ROOT / ".agents" / "skills" / "start-a-project" / "SKILL.md",
+        ROOT / "templates" / "project" / ".agents" / "skills" / "start-a-project" / "SKILL.md",
+    ):
+        text = path.read_text(encoding="utf-8")
+        assert "never counts for or against an option" in text, path
+        assert "is built first" not in text, path
+        assert "stop and tell the owner: that profile" not in text, path
+
+
+def test_the_rules_name_no_front_end_framework() -> None:
+    for path in sorted((ROOT / "playbook").glob("*")):
+        if path.is_file():
+            text = path.read_text(encoding="utf-8")
+            assert not re.search(r"\b(vite|next\.js|nextjs|react)\b", text, re.IGNORECASE), path

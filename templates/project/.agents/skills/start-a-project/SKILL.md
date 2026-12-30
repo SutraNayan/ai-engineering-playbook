@@ -12,7 +12,7 @@ You guide the owner from an idea to a project folder that follows the playbook. 
 Run this in a terminal.
 
 ```bash
-tmp="$(mktemp -d)" && git clone --quiet --depth 1 --branch v1.1.0 https://github.com/SutraNayan/ai-engineering-playbook.git "$tmp" && echo "$tmp"
+tmp="$(mktemp -d)" && git clone --quiet --depth 1 --branch v1.1.1 https://github.com/SutraNayan/ai-engineering-playbook.git "$tmp" && echo "$tmp"
 ```
 
 It prints the folder it cloned into. Below, `<playbook>` means that folder. If the clone fails, show the owner git's message and stop.
@@ -25,7 +25,7 @@ Read `<playbook>/playbook/02-process.md`. It describes the sizes and steps 1 to 
 - Don't move to the next step until the owner has ticked that step's checklist.
 - Step 1 settles the size. A small tool skips the full steps and answers the five questions the process names for it.
 - Keep what is agreed in this conversation, or in notes outside the new project's folder. `playbook init` only fills an empty folder, so write nothing into it yet.
-- Step 5 picks the profiles. The ones this release has are the folders in `<playbook>/profiles/language/` and `<playbook>/profiles/product/`. If the project needs one that is missing, stop and tell the owner: that profile is built first, with a decision record.
+- Step 5 picks the technology from what the project needs, and only then the checks for it. A profile is a ready-made set of checks; the ones this release has are the folders in `<playbook>/profiles/language/` and `<playbook>/profiles/product/`. Whether one exists never counts for or against an option, so don't bring it up while the owner is choosing. When no profile fits, don't stop: the project brings its own checks, as step 5 of the process says.
 
 ## 3. Collect the answers for `playbook init`
 
@@ -37,7 +37,7 @@ Ask these in plain words and confirm the full list with the owner before running
 | What is the project called? | `--name` |
 | Who owns it? | `--owner` |
 | Is it a small tool or a full project? | `--size small` or `--size full` |
-| Which language profiles? (one or more) | one `--language <name>` each |
+| Which language profiles fit the technology? (none is fine) | one `--language <name>` each |
 | Which product profiles, if any? | one `--product <name>` each |
 | Does it have screens people use? | `--screens` |
 | Does it include an AI agent? | `--ai-agent` |
@@ -67,7 +67,7 @@ Then:
    - `hosting` (where and how the app runs, deploy settings);
    - `core` (the business rules; a change there is at least normal).
 
-   Write each answer in the `[lanes]` table (`core`, and the nine keys under `[lanes.careful]`) as a list of patterns: `folder/` for everything in a folder, a bare file name for that file in any folder, anything else for the whole path (`*` also crosses folders). If the owner says the project has none of that item, leave the list empty. Don't guess: ask again when an answer is unclear. `guard-rails` and `new-package` are found automatically, so don't ask about them. Then set `confirmed_by_owner` to today's date in quotes, for example `"2026-12-14"`, once the owner has gone through every item. Until then `scripts/check` fails and points back here, and the next steps below depend on it passing.
+   Write each answer in the `[lanes]` table (`core`, and the nine keys under `[lanes.careful]`) as a list of patterns: `folder/` for everything in a folder, a bare file name for that file in any folder, anything else for the whole path (`*` also crosses folders). If the owner says the project has none of that item, leave the list empty. Don't guess: ask again when an answer is unclear. `guard-rails` and `new-package` are found automatically, so don't ask about them (when no profile fits, step 5 of the process says which files to list yourself). Then set `confirmed_by_owner` to today's date in quotes, for example `"2026-12-14"`, once the owner has gone through every item. Until then `scripts/check` fails and points back here, and the next steps below depend on it passing.
 2. Follow the "Next steps" that `playbook init` prints, in order.
 3. Write what was agreed in steps 1 to 7 into the documents it made under `docs/` (a small tool: the five questions in `README.md`).
 4. From here on, `AGENTS.md` in the new project holds the rules. Work on a branch, run `scripts/check`, and merge only after the owner says "merge".

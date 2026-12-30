@@ -14,7 +14,7 @@ Not written yet: anyone else involved.
 
 ## Engineering and testing rules
 
-These come from the chosen profiles. `docs/QUALITY.md` lists each check, its tool and its threshold.
+These come from the chosen profiles and the project's own checks. `docs/QUALITY.md` lists each check, its tool and its threshold.
 
 - Tests are written first, from the requirement IDs in step 2.
 - Failure cases are tested, not only the happy path.

@@ -45,3 +45,6 @@ Each record has an ID like **ADR-0001**. Use that ID wherever a decision is ment
 | [ADR-0014](ADR-0014-profiles-common-and-python.md) | The common and Python service profiles; small projects get one rules module | Accepted | 2026-12-08 |
 | [ADR-0015](ADR-0015-profiles-typescript-and-web-app.md) | The TypeScript web and web app profiles; SE-3 strict for shipped code, high or critical for tools | Accepted | 2026-12-08 |
 | [ADR-0016](ADR-0016-change-lanes.md) | Change lanes (quick, normal, careful) and three AI reviewers | Accepted | 2026-12-14 |
+| [ADR-0019](ADR-0019-needs-choose-the-technology.md) | The project's needs choose the technology; a missing profile never decides it | Accepted | 2026-12-30 |
+
+Numbers 0017 and 0018 are kept free for decisions that aren't in this repo yet.
