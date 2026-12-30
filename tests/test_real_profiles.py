@@ -1263,6 +1263,9 @@ def test_python_settings_rule_ignores_comments_and_tests(tmp_path: Path, shared_
     assert_passes(project, "SE-7", shared_venv)
     write_files(project, {"orders_app/core/keys.py": 'import os\n\nKEY = os.environ["KEY"]\n'})
     assert_fails(project, "SE-7", shared_venv, "keys.py", "SE-7: ")
+    nested = "orders_app/core/adapters/settings/keys.py"
+    write_files(project, {"orders_app/core/keys.py": "", nested: "import os\n\nread = os.getenv\n"})
+    assert_fails(project, "SE-7", shared_venv, nested, "SE-7: ")
 
 
 @pytest.mark.slow
@@ -1302,6 +1305,14 @@ def test_small_python_answers_only_se7(tmp_path: Path, shared_venv: Path) -> Non
     assert_passes(project, "SE-7", shared_venv)
     write_files(project, {"orders_app/rules.py": 'import os\n\nKEY = os.getenv("KEY")\n'})
     assert_fails(project, "SE-7", shared_venv, "rules.py", "SE-7: ")
+    write_files(
+        project,
+        {
+            "orders_app/rules.py": "",
+            "orders_app/helpers/settings.py": 'import os\n\nread = os.getenv\nKEY = read("KEY")\n',
+        },
+    )
+    assert_fails(project, "SE-7", shared_venv, "helpers/settings.py", "SE-7: ")
 
 
 @pytest.mark.slow
@@ -1656,6 +1667,15 @@ def test_web_settings_rule_ignores_comments(tmp_path: Path) -> None:
     web_fails(project, "SE-7", "keys.ts", "SE-7: ")
     write_web_files(project, {"src/features/keys.ts": 'export const key = process.env["KEY"];\n'})
     web_fails(project, "SE-7", "keys.ts", "SE-7: ")
+    nested = "src/features/home/adapters/settings/read.ts"
+    write_web_files(
+        project,
+        {
+            "src/features/keys.ts": "export const key = 1;\n",
+            nested: "export const key = import.meta.env.VITE_KEY;\n",
+        },
+    )
+    web_fails(project, "SE-7", nested, "SE-7: ")
 
 
 @pytest.mark.slow
@@ -1668,6 +1688,15 @@ def test_small_web_answers_only_se7(tmp_path: Path) -> None:
     web_passes(project, "SE-7")
     write_web_files(project, {"src/rules.ts": "export const key = process.env.KEY;\n"})
     web_fails(project, "SE-7", "rules.ts", "SE-7: ")
+    nested = "src/helpers/settings.ts"
+    write_web_files(
+        project,
+        {
+            "src/rules.ts": "export const key = 1;\n",
+            nested: "export const key = process.env.KEY;\n",
+        },
+    )
+    web_fails(project, "SE-7", nested, "SE-7: ")
 
 
 @pytest.mark.slow

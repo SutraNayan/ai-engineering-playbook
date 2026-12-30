@@ -14,7 +14,8 @@
 # scan found process.env, process.env["KEY"], import.meta.env, import.meta.env.VITE_KEY
 # and the read through a type assertion, and nothing in comments, strings or the settings
 # adapter. Paths are read from the git repo's root (web/src/...), and a glob with a slash
-# in the middle is anchored there in 1.188.0, so the exclude starts with **/.
+# in the middle is anchored there in 1.188.0, so the exclude starts with **/. It names src/,
+# so an adapters/settings/ folder deeper inside it is still checked (tried on 2026-12-30).
 rules:
   - id: settings-read-in-one-place
     languages: [typescript]
@@ -27,4 +28,4 @@ rules:
       - pattern: import.meta.env
     paths:
       exclude:
-        - "**/adapters/settings/"
+        - "**/src/adapters/settings/"

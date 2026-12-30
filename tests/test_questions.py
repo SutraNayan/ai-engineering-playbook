@@ -167,5 +167,6 @@ def test_re7_is_the_kits_question_for_every_project() -> None:
     )
     assert q.evidence == (
         "`docs/what-works.md` lists each approved feature, and the check command fails when a "
-        "test it names is missing or empty."
+        "test it names is missing or empty. A feature may say `none yet`: every run then names it "
+        "as not protected."
     )

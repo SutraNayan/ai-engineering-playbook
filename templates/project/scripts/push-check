@@ -75,3 +75,8 @@ if main=$(commit_of "$MAIN"); then
 else
   scripts/check
 fi || stop "fix what failed above, commit, then push again."
+
+# The check takes minutes. What it read must still be what is pushed.
+if [ "$(commit_of HEAD)" != "$head" ] || ! changes=$(git status --porcelain --untracked-files=normal) || [ -n "$changes" ]; then
+  stop "something in this folder changed while the check ran, so it may not match what is pushed. Commit or set aside what changed, then push again."
+fi

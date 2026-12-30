@@ -191,7 +191,7 @@ The reasons are in `docs/adr/ADR-0016-change-lanes.md`.
 2. **Commit.** The quick checks run by themselves: secrets, the commit message and the project's quick checks.
 3. **Full check.** When the work is finished, run `scripts/check --base origin/main`. It must end with "All checks passed".
 4. **Local review.** For a normal or careful change, an AI that did not build it reviews the branch with the `review` skill, from another company when one is installed. The builder fixes what is real, commits, and runs the full check again.
-5. **Push.** The full check runs by itself and stops the push if it fails. A commit that passed step 3 is not checked again, unless `main` has moved.
+5. **Push.** The full check runs by itself and stops the push if it fails. A commit that passed step 3 is not checked again, unless this copy's `origin/main` has moved since (`git fetch origin main` brings it up to date).
 6. **Pull request.** Opened only now, because GitHub runs the full check on every push to it. Its reviewers read it there.
 7. **"Merge".** The owner says it, and `scripts/merge` merges only if every check on GitHub has passed. GitHub then checks `main` again. When GitHub has no minutes, the owner can say "backup merge" instead ([merge skill](../skills/merge/SKILL.md), section 6).
 

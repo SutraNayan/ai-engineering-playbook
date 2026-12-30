@@ -11,7 +11,9 @@
 # and a scan found each of the reads above and none in the settings adapter. Paths are read
 # from the git repo's root (server/<package>/...), and a glob with a slash in the middle is
 # anchored there in 1.188.0 (tried: "adapters/settings/" missed it), so the exclude starts
-# with **/ to match whatever the package is called.
+# with **/. It names the package, so a settings folder deeper inside it is still checked, and
+# os.getenv is matched without its brackets, so giving it another name is seen too (both tried
+# on 2026-12-30).
 rules:
   - id: settings-read-in-one-place
     languages: [python]
@@ -22,8 +24,8 @@ rules:
     pattern-either:
       - pattern: os.environ
       - pattern: os.environb
-      - pattern: os.getenv(...)
-      - pattern: os.getenvb(...)
+      - pattern: os.getenv
+      - pattern: os.getenvb
     paths:
       exclude:
-        - "**/adapters/settings/"
+        - "**/$package/adapters/settings/"

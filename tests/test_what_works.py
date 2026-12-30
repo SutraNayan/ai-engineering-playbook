@@ -274,3 +274,22 @@ def test_what_counts_as_a_test(tmp_path: Path, name: str, text: str, code: int) 
 def test_this_repos_own_list_names_a_test_for_every_feature() -> None:
     problems, untested = checker.check_what_works(ROOT)
     assert (problems, untested) == ([], [])
+
+
+@pytest.mark.parametrize(
+    ("line", "is_test"),
+    [
+        ("def test_score():", True),
+        ("    def testhealthy(self):", True),
+        ("async def test_score():", True),
+        ("def testing_tools():", True),
+        ("def tidy_test():", False),
+        ("# def test_score():", False),
+    ],
+)
+def test_python_tests_are_found_as_pytest_finds_them(
+    tmp_path: Path, line: str, is_test: bool
+) -> None:
+    file = tmp_path / "test_a.py"
+    file.write_text(f"{line}\n    pass\n", encoding="utf-8")
+    assert checker.holds_test(file) is is_test

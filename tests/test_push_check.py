@@ -45,6 +45,10 @@ STOPPED_BRANCH = (
 )
 STOPPED_FAILED = "Push stopped: fix what failed above, commit, then push again."
 ALREADY = "Already checked: this commit passed every check."
+STOPPED_CHANGED = (
+    "Push stopped: something in this folder changed while the check ran, so it may not match "
+    "what is pushed. Commit or set aside what changed, then push again."
+)
 # Stands in for uv when this repo's own scripts/check runs: the fake check above takes the
 # place of `ruff check`, and the test run reports one passing test.
 FAKE_UV = f"""#!/usr/bin/env bash
@@ -132,6 +136,19 @@ def test_a_failing_check_stops_the_push(tmp_path: Path) -> None:
     assert len(runs(tmp_path)) == 1
     assert push_check(project, tmp_path).returncode == 1
     assert len(runs(tmp_path)) == 2
+
+
+@pytest.mark.parametrize(
+    "mess",
+    ["git checkout -q --detach origin/main", "echo more >> work.txt", "echo new > stray.txt"],
+    ids=["another commit is opened", "edits", "adds a file"],
+)
+def test_a_folder_that_changes_during_the_check_stops_the_push(tmp_path: Path, mess: str) -> None:
+    project = pushable(tmp_path)
+    result = push_check(project, tmp_path, MESS=mess)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert STOPPED_CHANGED in result.stdout + result.stderr
+    assert len(runs(tmp_path)) == 1
 
 
 def test_the_same_commit_is_not_checked_twice(tmp_path: Path) -> None:

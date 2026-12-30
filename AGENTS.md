@@ -40,7 +40,7 @@ A repo that holds one person's engineering rules: documents, templates and a sma
 - Before your first commit in a new copy of the project, run `scripts/doctor`. If it says the automatic checks are off, run `scripts/setup`.
 - In a Claude Code cloud session, open one project at a time, so its checks switch on by themselves. In any other cloud session, run `scripts/setup` first.
 - Push only finished work, and open the pull request when it is ready: the full check has passed and, for a normal or careful change, a local review is done. On a private repo, each push to an open pull request uses GitHub minutes.
-- A push runs the full check first and prints nothing until it ends, which can take minutes. To see it work, commit, run `scripts/check --base origin/main`, then push: a commit that passed is not checked again, unless `origin/main` has moved since.
+- A push runs the full check first and prints nothing until it ends, which can take minutes. To see it work, commit, run `scripts/check --base origin/main`, then push: a commit that passed is not checked again, unless `origin/main` has moved since. Pushing a tag runs no check, so tag only a commit that has passed.
 
 ## Lanes
 

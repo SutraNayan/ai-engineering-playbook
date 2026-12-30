@@ -38,7 +38,7 @@ The table below is generated from `playbook/questions.toml`. Do not edit it by h
 | RE-4 | End-to-end tests click through the approved journeys | screens | profile | The end-to-end run in the check results lists each approved journey as passed. |
 | RE-5 | Failure cases are tested | always | review | The review record for each slice names the failure cases tested and where those tests are. |
 | RE-6 | Each adapter has a stand-in and swap tests run against both | always | profile | The check command fails when an adapter has no stand-in or no swap tests, and the live swap tests are a separate group run weekly or by hand. |
-| RE-7 **S** | Every approved feature is listed with the tests that protect it, and those tests exist | always | kit | `docs/what-works.md` lists each approved feature, and the check command fails when a test it names is missing or empty. |
+| RE-7 **S** | Every approved feature is listed with the tests that protect it, and those tests exist | always | kit | `docs/what-works.md` lists each approved feature, and the check command fails when a test it names is missing or empty. A feature may say `none yet`: every run then names it as not protected. |
 
 ### security
 
@@ -96,7 +96,7 @@ The table below is generated from `playbook/questions.toml`. Do not edit it by h
 
 | ID | Question | Applies when | How it's answered | Evidence |
 |---|---|---|---|---|
-| EN-1 **S** | Checks run before every commit and every push | always | kit | The pre-commit hook blocks a commit while a quick check fails, and the pre-push hook blocks a push while any check fails. |
+| EN-1 **S** | Checks run before every commit and every push | always | kit | The pre-commit hook blocks a commit while a quick check fails, and the pre-push hook blocks a push while any check fails, except the slow ones that run weekly. |
 | EN-2 **S** | Checks run in CI | always | kit | The CI workflow runs the check command on every pull request, and its latest run is visible on the repo. |
 | EN-3 | AI agents never push to `main` | always | kit | A pre-push hook refuses a push to `main`, `AGENTS.md` forbids it, and `main` takes changes only through the merge helper; where GitHub allows branch protection, it blocks pushes too. |
 | EN-4 | Merges only through the helper that refuses failing checks | always | kit | The merge helper script refuses to merge while checks are failing, pending or missing. |

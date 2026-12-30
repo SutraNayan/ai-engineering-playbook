@@ -472,7 +472,8 @@ def test_both_agents_files_say_how_to_push_without_the_wait() -> None:
     line = (
         "- A push runs the full check first and prints nothing until it ends, which can take "
         "minutes. To see it work, commit, run `scripts/check --base origin/main`, then push: a "
-        "commit that passed is not checked again, unless `origin/main` has moved since."
+        "commit that passed is not checked again, unless `origin/main` has moved since. "
+        "Pushing a tag runs no check, so tag only a commit that has passed."
     )
     for name, text in agents_texts().items():
         assert line in text.splitlines(), name

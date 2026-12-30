@@ -35,7 +35,7 @@ The rules come from `main`, so the change cannot rewrite them. If a command fail
 1. `git status --porcelain`. If it prints anything, some changes are not committed: say so and stop.
 2. `git fetch origin main`.
 3. Read the review notes, then the checklist: `git show origin/main:docs/review-notes.md`, then `git show origin/main:docs/reviews/checklist.md`. If one isn't there, do as in section 2, step 3.
-4. Get the lane line: `scripts/py scripts/playbook_check.py lane --base origin/main`.
+4. Get the lane line: `scripts/py scripts/playbook_check.py lane --base origin/main`. If the change touches `scripts/py` or `scripts/playbook_check.py`, treat it as careful whatever the line says; the lane is worked out again with `main`'s own copies before anything lands.
 5. Read the change: `git log origin/main..HEAD` for what it claims to do, then `git diff origin/main...HEAD` for the changes.
 
 Your tool's own review command can be run as well, never instead: it does not use this checklist. In Claude Code that is `/code-review origin/main...HEAD`; in Codex, `/review`, then "Review against a base branch".

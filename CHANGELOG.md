@@ -31,6 +31,7 @@ Swappable parts, local checks first, and protect what works. A full project choo
 - `scripts/check` and `scripts/doctor` say so when the automatic checks are off in this copy of the project, and how to switch them on (`scripts/setup`).
 - A Claude Code cloud session with one project open switches the checks on by itself (`scripts/cloud-start`, run from `.claude/settings.json`), and says in one line whether it worked. It changes nothing on GitHub. In any other cloud session, run `scripts/setup` first.
 - When `gitleaks` is missing, `scripts/check`, `scripts/doctor` and the start of a cloud session point to "Install gitleaks" in `docs/setup/README.md`, which has the steps for a Mac and for Linux. Without it every push is stopped.
+- The push also stops when something in the folder changed while the check ran.
 - `scripts/setup --no-protection` sets up everything but branch protection.
 - In `scripts/merge` and the lane sentence, a hidden or control character in a name shows as a space, so a name cannot change what your screen shows.
 - The `review` skill can review a branch before it has a pull request (in Gemini CLI: `/playbook:review` with no number). Normal and careful changes need this local review; quick ones do not. The reviewer is another company's AI when one is installed. The review record has a line for it.

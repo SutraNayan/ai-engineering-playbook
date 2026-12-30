@@ -1364,6 +1364,21 @@ def test_a_protected_folder_that_is_a_submodule_is_protected(tmp_path: Path, lis
     assert repo.sentence() == f"Careful: touches what works ({path})." + existing(path)
 
 
+@pytest.mark.parametrize(("listed", "path"), [("`shared/`", "shared"), ("`lib/`", "lib/shared")])
+def test_a_protected_submodule_need_not_be_named_like_a_test(
+    tmp_path: Path, listed: str, path: str
+) -> None:
+    repo = make_repo(tmp_path)
+    repo.git("checkout", "-q", "main")
+    repo.write(LIST, LIST_TOP + list_row(listed))
+    repo.git("add", LIST)
+    for branch, commit in (("main", "1" * 40), ("change", "2" * 40)):
+        repo.git("checkout", "-q", "-B", branch, "main")
+        repo.git("update-index", "--add", "--cacheinfo", f"160000,{commit},{path}")
+        repo.git("commit", "--no-verify", "-q", "-m", "chore: pin the shared tests")
+    assert repo.sentence() == f"Careful: touches what works ({path})."
+
+
 def test_taking_a_test_off_the_list_does_not_unprotect_it(tmp_path: Path) -> None:
     """Judged by the list on the base commit, whatever the change or the working tree says."""
     repo = protected_repo(tmp_path)

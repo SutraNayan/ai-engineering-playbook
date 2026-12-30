@@ -277,6 +277,20 @@ def test_checker_crash_is_reported(tmp_path: Path) -> None:
     assert gap.area == "adapters check"
 
 
+def test_a_checker_that_fails_without_saying_why_is_reported(tmp_path: Path) -> None:
+    """An uncaught error in Python also ends with exit code 1, and prints nothing to stdout."""
+    repo = tmp_path / "r"
+    repo.mkdir()
+    bad = tmp_path / "root"
+    (bad / "templates" / "project" / "scripts").mkdir(parents=True)
+    (bad / "templates" / "project" / "scripts" / "playbook_check.py").write_text(
+        "raise PermissionError('no access')\n", encoding="utf-8"
+    )
+    (gap,) = audit.run_checker(bad, repo, "what-works")
+    assert gap.area == "what-works check"
+    assert gap.found == "PermissionError: no access"
+
+
 def test_real_playbook_checker_is_used_not_targets(tmp_path: Path) -> None:
     project, root = fresh(tmp_path)
     (project / "scripts" / "playbook_check.py").write_text(

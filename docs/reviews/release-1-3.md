@@ -21,8 +21,8 @@ This work was built and reviewed step by step in a private copy of this playbook
 
 All run on 2026-12-30.
 
-- `scripts/check --base origin/main`: all checks passed (1,246 tests, none skipped), before the fixes from the review below. Those fixes changed documents and comments only. The check runs again on the final commit before anything is pushed.
-- The slow tests, before the same fixes: 41 passed. They build the three sample projects and plant mistakes that each new check must catch.
+- `scripts/check --base origin/main`: all checks passed (1,246 tests, none skipped), before the fixes from the review below. Those fixes changed documents and comments only. The check runs again on each later commit before it is pushed.
+- The slow tests: 41 passed, and again after the fixes from CodeRabbit's review. They build the three sample projects and plant mistakes that each new check must catch.
 
 **Not tried:** a real backup merge, a real new cloud session switching the checks on by itself, and any of the scripts on a Mac.
 
@@ -31,7 +31,7 @@ All run on 2026-12-30.
 | Reviewer | Company | Ran? | Findings | What was done about them |
 |---|---|---|---|---|
 | Claude | Anthropic | Yes, a fresh Claude that did not write this change | None critical, five important, five minor. The important ones: two texts needed tighter wording, the upgrade steps left files out, this record was unfinished, and the guide for the AI tools did not say how to use the commands | All fixed |
-| CodeRabbit | CodeRabbit | Not yet: there is no pull request | | |
+| CodeRabbit | CodeRabbit | Yes, on pull request #5 | 19 minor. The ones that mattered: a protected folder that is a submodule could change unnoticed, a read of a setting could hide in a second settings file or behind another name, the push check did not look again at the end, and an audit could miss a check that crashed | 16 fixed, each code fix with a test. Two are rare and written in `docs/known-limits.md` (switching branches during a check, and `main` moving in the seconds before a backup merge). One was left: principle 4 stays short, and its exceptions are in `playbook/03-structure.md` |
 | Codex | OpenAI | Not yet: there is no pull request | | |
 | Gemini | Google | Not yet: it runs when the owner asks | | |
 

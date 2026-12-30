@@ -6,8 +6,10 @@
 # `import os as o`. Only the package is scanned, so tests may set the environment.
 # Confirmed on 2026-12-26 against https://docs.semgrep.dev/writing-rules/rule-syntax (the
 # required keys id, message, severity, languages and one pattern operator; pattern-either;
-# paths.exclude, whose glob without a slash, settings.py, is unanchored, so it matches the
-# package's settings.py whatever the package is called) and with semgrep 1.188.0:
+# paths.exclude, whose globs follow gitignore's rules for anchoring and **) and with semgrep
+# 1.188.0: the exclude names the package, so a settings.py deeper inside it is still checked,
+# and os.getenv is matched without its brackets, so giving it another name is seen too (both
+# tried on 2026-12-30);
 # `semgrep scan --validate` accepts the file and lists HIGH among the severities, and a scan
 # found each of the reads above and none in settings.py.
 rules:
@@ -20,8 +22,8 @@ rules:
     pattern-either:
       - pattern: os.environ
       - pattern: os.environb
-      - pattern: os.getenv(...)
-      - pattern: os.getenvb(...)
+      - pattern: os.getenv
+      - pattern: os.getenvb
     paths:
       exclude:
-        - "settings.py"
+        - "**/$package/settings.py"

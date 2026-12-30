@@ -123,8 +123,9 @@ APPROVAL_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 # What a test looks like in each language: not in a comment, and not part of another name,
 # such as `submit(` or `pattern.test(`. In TypeScript and JavaScript `.only`, `.concurrent` and
 # `.each` still run it; `.each` may be followed by a type or by a table in backticks. A test
-# under `.skip` or `.todo` does not run, so it does not count.
-PYTHON_TEST = re.compile(r"^\s*(?:async\s+)?def test_", re.MULTILINE)
+# under `.skip` or `.todo` does not run, so it does not count. In Python a test's name starts
+# with `test`, with or without an underscore, as pytest and unittest find it.
+PYTHON_TEST = re.compile(r"^\s*(?:async\s+)?def test", re.MULTILINE)
 SCRIPT_TEST = re.compile(
     r"^(?!\s*(?://|/?\*)).*?(?<![\w.$])(?:test|it)(?:\.(?:only|concurrent|each))*"
     r"(?:\(|(?<=\.each)[`<])",
@@ -1245,7 +1246,7 @@ class FileChange:
     `stops_early` is the first of EARLY_END_WORDS on a line added to a test file;
     `loses_lines` is whether a file that was there before is no longer all there (see
     `lost_lines`); `switches_off` is whether an old test file was given a line that switches a
-    test off.
+    test off; `submodule` is whether either side is a submodule.
     """
 
     path: str
@@ -1257,6 +1258,7 @@ class FileChange:
     stops_early: str | None = None
     loses_lines: bool = False
     switches_off: bool = False
+    submodule: bool = False
 
 
 @dataclass(frozen=True)
@@ -1364,13 +1366,15 @@ class Blobs:
     """The old and new blob of a changed file (None for a side with no file), and if deleted.
 
     `retyped` is whether a file became a link or a submodule, or the other way round. Its blob
-    can stay the same: a link's blob is the path it leads to.
+    can stay the same: a link's blob is the path it leads to. `submodule` is whether either side
+    is a submodule.
     """
 
     old: str | None
     new: str | None
     deleted: bool
     retyped: bool = False
+    submodule: bool = False
 
 
 def blob_name(mode: str, sha: str) -> str | None:
@@ -1390,7 +1394,8 @@ def raw_entries(output: str) -> dict[str, Blobs]:
         if status[0] in "RC":
             path = next(items)
         old, new = blob_name(old_mode, old_sha), blob_name(new_mode, new_sha)
-        found[path] = Blobs(old, new, status == "D", status[0] == "T")
+        submodule = GITLINK_MODE in (old_mode, new_mode)
+        found[path] = Blobs(old, new, status == "D", status[0] == "T", submodule)
     return found
 
 
@@ -1547,7 +1552,11 @@ def changed_files(root: Path, base: str, head: str) -> list[FileChange]:
         deleted = old is None and blobs.deleted
         loses = lost_lines(old, removed, blobs, contents)
         off = switches_test_off(path, old, blobs, contents)
-        changes.append(FileChange(path, old, lines, deleted, removed, whole, stops, loses, off))
+        changes.append(
+            FileChange(
+                path, old, lines, deleted, removed, whole, stops, loses, off, blobs.submodule
+            )
+        )
     return changes
 
 
@@ -1708,8 +1717,11 @@ def is_protected(path: str, protected: Sequence[str]) -> bool:
 
 
 def what_works_hits(changes: Sequence[FileChange], protected: Sequence[str]) -> list[str]:
-    """The first protected test the change alters, and the list itself if it loses a line."""
-    hits = [path for path in changed_tests(changes) if is_protected(path, protected)][:1]
+    """The first protected test the change alters, and the list itself if it loses a line. A
+    submodule in a protected folder holds tests, whatever its own name is."""
+    pinned = [c.old_path or c.path for c in changes if c.submodule and c.loses_lines]
+    altered = [*changed_tests(changes), *pinned]
+    hits = [path for path in altered if is_protected(path, protected)][:1]
     if any(c.loses_lines and (c.old_path or c.path) == WHAT_WORKS for c in changes):
         hits.append(WHAT_WORKS)
     return [f"what works ({path})" for path in hits]

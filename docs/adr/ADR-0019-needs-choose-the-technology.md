@@ -29,8 +29,10 @@ Option 1.
 - The first slice of a project with a new technology is bigger, because its checks are set up there.
 - Until they are, `docs/QUALITY.md` shows the open questions as gaps.
 - New packages are found by themselves in Python and JavaScript projects. For another technology, the project lists its package files as guard rails.
-- **Limit:** the checker reads tests in Python, TypeScript and JavaScript only. In another language RE-7 can't protect an approved feature until the checker learns it.
 - The web-app profile still builds and serves its screens with Vite, and its summary now says so in its first line.
 
 ## Revisit if
 Two projects use the same technology and each keeps its own checks: then make them a profile.
+
+## Updates
+**2026-12-30, Claude's call, release 1.3.0:** this release adds a list of approved features and a check that their tests exist (RE-7, [ADR-0018](ADR-0018-local-first-and-protect-what-works.md)). The checker reads tests in Python, TypeScript and JavaScript only. In another language it can't protect an approved feature until it learns that language, so that is work for the project's first slice, not a point against the technology.

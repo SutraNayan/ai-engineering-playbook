@@ -5,6 +5,8 @@ These are the gaps I know about. If you find another, please open an issue.
 - No test, no protection: an approved feature that breaks in a way no test covers is not noticed. Lines added around an old test can also switch it off unseen; only a reviewer catches that.
 - With several projects open in one cloud session, the checks do not switch on by themselves. Run `scripts/setup` in each. With one project open, they have not yet been seen switching on in a real new cloud session.
 - Where branch protection is on, GitHub refuses a backup merge: wait until GitHub can run its checks.
+- Don't switch branches in a folder while its check runs. The check notices what is different at the end, but not a branch that was opened and closed again in between. GitHub's own check still catches it.
+- If `main` moves in the few seconds between a backup's last look and its merge, the result holds a change the backup did not check. The re-check issue it opens covers that.
 - After a backup merge, no independent computer has checked `main` until GitHub does. No backup merge has been made for real yet. The other limits of a backup are in ADR-0018.
 - The shape checks do not see an import whose name is worked out while the program runs, or a database, file store or network service reached through the standard library or a global (such as `sqlite3`, `urllib`, `fetch` or `open`), and no machine checks that a module never reads another module's database tables. Reviewers look for all three.
 - The checker reads tests in Python, TypeScript and JavaScript only, so in another language it can't protect an approved feature yet.

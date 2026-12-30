@@ -268,6 +268,9 @@ def assert_early_exit_fails(sample: Sample, project: Path) -> None:
         path, text = EARLY_EXITS[profile]
         (project / path).write_text(text, encoding="utf-8")
     done = run(project, "scripts/check")
+    # Taken away before anything can fail here: later tests copy this project.
+    for profile in chosen:
+        (project / EARLY_EXITS[profile][0]).unlink()
     output = done.stdout + done.stderr
     assert done.returncode == 1, output[-6000:]
     report = (project / ".check-report" / "latest.md").read_text(encoding="utf-8")
@@ -280,8 +283,6 @@ def assert_early_exit_fails(sample: Sample, project: Path) -> None:
     if "web-app" in chosen:
         assert f"RE-4{STOPPED}" in output, output[-6000:]
         assert f"AC-1{STOPPED}" in output, output[-6000:]
-    for profile in chosen:
-        (project / EARLY_EXITS[profile][0]).unlink()
     for profile, path, text, qid, tool, message in BENT_RUNS:
         if profile in chosen:
             assert_bent_run_fails(project, path, text, qid, tool, message)

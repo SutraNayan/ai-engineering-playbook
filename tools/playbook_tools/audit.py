@@ -390,10 +390,11 @@ def run_checker(root: Path, repo: Path, command: str) -> list[Gap]:
     done = subprocess.run(argv, capture_output=True, text=True, check=False)  # noqa: S603
     if done.returncode == 0:
         return []  # what-works says how the list stands even when all is well
-    if done.returncode != 1:
+    problems = [line for line in done.stdout.splitlines() if line.strip()]
+    if done.returncode != 1 or not problems:  # An uncaught error in Python also exits with 1.
         found = (done.stderr.strip().splitlines() or ["did not run"])[-1]
         return [Gap(f"{command} check", "the check runs", found, "report this to the playbook")]
-    return [_problem_gap(line) for line in done.stdout.splitlines() if line.strip()]
+    return [_problem_gap(line) for line in problems]
 
 
 def check_scripts(root: Path, repo: Path) -> list[Gap]:

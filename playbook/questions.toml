@@ -142,7 +142,7 @@ text = "Every approved feature is listed with the tests that protect it, and tho
 min_size = "small"
 applies_when = "always"
 answered_by = "kit"
-evidence = "`docs/what-works.md` lists each approved feature, and the check command fails when a test it names is missing or empty."
+evidence = "`docs/what-works.md` lists each approved feature, and the check command fails when a test it names is missing or empty. A feature may say `none yet`: every run then names it as not protected."
 
 [[question]]
 id = "SE-1"
@@ -312,7 +312,7 @@ text = "Checks run before every commit and every push"
 min_size = "small"
 applies_when = "always"
 answered_by = "kit"
-evidence = "The pre-commit hook blocks a commit while a quick check fails, and the pre-push hook blocks a push while any check fails."
+evidence = "The pre-commit hook blocks a commit while a quick check fails, and the pre-push hook blocks a push while any check fails, except the slow ones that run weekly."
 
 [[question]]
 id = "EN-2"
