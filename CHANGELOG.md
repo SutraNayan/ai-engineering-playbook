@@ -7,6 +7,7 @@ The project's needs choose the technology. The decision is in `docs/adr/ADR-0019
 - The rule "stop and build the missing profile first" is gone. Whether the playbook has a profile for a technology never counts for or against it.
 - When no profile fits, the project sets up its own checks in its first slice. They answer the same questions, and the owner approves them the same way. Step 5 in `playbook/02-process.md` says how.
 - The web-app profile still builds its screens with Vite. Its summary says so in the first line.
+- Fixed in this repo's own tests: a sample project's check could start while the web server of the test before it was still closing.
 
 To upgrade a project made with 1.1.0: copy `.agents/skills/` and `scripts/playbook_check.py` from a new 1.1.1 project, and write `1.1.1` in `.playbook-version`. Nothing else has to change.
 
