@@ -12,14 +12,14 @@ You need `uv`, `gitleaks`, `jq`, Node.js with npm (version 22.22.2 or later, 24.
 
 1. Install Claude Code and sign in (run `claude` and follow the prompts).
 2. Add the playbook plugin, inside Claude Code:
-   - `/plugin marketplace add SutraNayan/ai-engineering-playbook#v1.1.0`
+   - `/plugin marketplace add SutraNayan/ai-engineering-playbook#v1.1.1`
    - `/plugin install playbook@engineering-playbook`
 
 ### Gemini CLI
 
 1. Install Gemini CLI and sign in (run `gemini` and follow the prompts).
 2. Add the playbook extension, in a terminal:
-   - `gemini extensions install https://github.com/SutraNayan/ai-engineering-playbook --ref v1.1.0`
+   - `gemini extensions install https://github.com/SutraNayan/ai-engineering-playbook --ref v1.1.1`
 
 If Gemini CLI will not sign in, see "Gemini CLI sign-in" below.
 

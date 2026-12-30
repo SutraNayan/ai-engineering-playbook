@@ -10,6 +10,7 @@ name), so they are marked `slow`: the default test run skips them, and
 The fast test at the end checks the samples workflow itself.
 """
 
+import json
 import os
 import re
 import subprocess
@@ -309,6 +310,25 @@ def stop_leftover_preview(project: Path) -> None:
     run(project, "pkill", "-f", "vite preview --port 4173 --strictPort")
 
 
+def wait_for_old_preview(project: Path, seconds: float = 30) -> None:
+    """Wait until no process named in Vite's lock files is left.
+
+    A run that is cut short kills its preview server, but where process 1 is slow to clear
+    dead processes the server's number stays taken for a second or so. Vite then says
+    "Found another Vite preview process" and the next run stops before its tests.
+    """
+    deadline = time.monotonic() + seconds
+    for lock in (project / "web" / "node_modules" / ".vite" / "lock").glob("*.json"):
+        pid = json.loads(lock.read_text(encoding="utf-8"))["pid"]
+        while True:
+            try:
+                os.kill(pid, 0)  # signal 0 only asks whether the process is there
+            except ProcessLookupError:
+                break
+            assert time.monotonic() < deadline, f"process {pid} in {lock} is still there"
+            time.sleep(0.05)
+
+
 def assert_bent_run_fails(
     project: Path, path: str, text: str, qid: str, tool: str, message: str
 ) -> None:
@@ -320,6 +340,7 @@ def assert_bent_run_fails(
     for name, body in added.items():
         (project / name).write_text(body, encoding="utf-8")
     stop_leftover_preview(project)
+    wait_for_old_preview(project)
     done = one_check(project, qid, tool)
     output = done.stdout + done.stderr
     for name in added:
@@ -377,3 +398,18 @@ def test_samples_workflow_passes_the_workflow_check() -> None:
         check=False,
     )
     assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_waiting_for_an_old_preview_ends_only_when_its_process_is_cleared(tmp_path: Path) -> None:
+    wait_for_old_preview(tmp_path)  # no lock folder: nothing to wait for
+    lock = tmp_path / "web" / "node_modules" / ".vite" / "lock" / "a.json"
+    lock.parent.mkdir(parents=True)
+    # Dead but not yet cleared: this test is its parent and has not asked for its exit code.
+    dead = subprocess.Popen([sys.executable, "-c", ""], stdout=subprocess.PIPE)  # noqa: S603
+    assert dead.stdout is not None
+    dead.stdout.read()
+    lock.write_text(json.dumps({"pid": dead.pid}), encoding="utf-8")
+    with pytest.raises(AssertionError, match="is still there"):
+        wait_for_old_preview(tmp_path, seconds=0.2)
+    dead.communicate()
+    wait_for_old_preview(tmp_path, seconds=0.2)

@@ -26,4 +26,4 @@ This is the trust statement for engineering-playbook. Each line can be checked b
 <!-- notes -->
 <!-- /notes -->
 
-Known limits for 1.1.0 are in [known-limits.md](known-limits.md).
+Known limits for 1.1.1 are in [known-limits.md](known-limits.md).

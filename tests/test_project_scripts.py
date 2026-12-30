@@ -827,3 +827,23 @@ def test_check_base_runs_when_the_checker_crashes(tmp_path: Path) -> None:
     lines = result_lines(result.stdout)
     assert "PASS CQ-1 server-tests" in lines, result.stdout
     assert not any(line.startswith("SKIP CQ-1") for line in lines)
+
+
+# --- A technology the playbook has no profile for (ADR-0019) ---
+
+
+def test_a_project_can_bring_checks_for_a_technology_without_a_profile(tmp_path: Path) -> None:
+    project = make_project(tmp_path, languages=())
+    env = environment(tmp_path)
+    quality = (project / "docs" / "QUALITY.md").read_text(encoding="utf-8")
+    assert "| CQ-1 | Style and formatting are checked | gap: " in quality
+    checks = project / ".playbook" / "checks.tsv"
+    ours = checks.read_text(encoding="utf-8")
+    checks.write_text(ours + "CQ-1\tour-tool\tevery\t\ttrue\n", encoding="utf-8")
+    passed = run(project, "check", env)
+    assert "PASS CQ-1 our-tool" in result_lines(passed.stdout)
+    assert passed.returncode == 0, passed.stdout + passed.stderr
+    checks.write_text(ours + "CQ-1\tour-tool\tevery\t\tfalse\n", encoding="utf-8")
+    failed = run(project, "check", env)
+    assert "FAIL CQ-1 our-tool" in result_lines(failed.stdout)
+    assert failed.returncode == 1
