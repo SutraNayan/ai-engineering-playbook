@@ -31,7 +31,7 @@ Claude built this release, so CodeRabbit is the independent reviewer. The Claude
 
 ## Owner saw it work
 
-Not yet.
+2026-12-30: Claude showed the owner a comparison of `main` and this change, made from a fresh download, and a project made with no profile.
 
 ## Documents updated
 
@@ -40,3 +40,5 @@ Not yet.
 - [x] `docs/QUALITY.md`: only the version number changed
 
 ## Owner said "merge"
+
+2026-12-30: the owner said yes to merging pull request #4.
