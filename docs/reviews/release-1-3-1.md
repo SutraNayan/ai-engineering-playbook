@@ -3,7 +3,7 @@
 - **Date:** 2026-12-30
 - **Lane:** careful. The lane check answered "Careful: touches guard rails (.agents/skills/audit-a-project/SKILL.md), new package (pyproject.toml). Changes tests that already existed: tests/test_skills.py." The "new package" part is this release's version number; no package is added. The changed test counts the install lines that name a version, and there are fewer now.
 - **Asked:** 2026-12-30, in chat
-- **Merged:** (empty until the owner says merge)
+- **Merged:** as pull request #6, after the owner's words below
 - **Built with:** claude
 - **Branch:** `claude/release-1-3-1`
 
@@ -22,7 +22,7 @@ All run on 2026-12-30.
 
 - On the first version of this change: `scripts/check --base origin/main` passed (1,264 tests, none skipped), and the 25 slow sample tests passed.
 - On `d7ea74a`, after the review below and the trials in Codex and Gemini CLI: all checks passed (1,265 tests, none skipped), and the 25 slow sample tests passed.
-- After that only the seven points from CodeRabbit's two reviews changed. The full check ran again before each push.
+- After that only the seven points from CodeRabbit's two reviews changed. The full check ran again before each push, and the 25 slow sample tests passed again on `e6401cc`.
 - The install and update commands in `docs/setup/ai-tools.md` were run on Linux: Claude Code's in empty settings folders, the shared one in an empty home folder and over an old copy.
 
 ## Reviewers
@@ -45,3 +45,5 @@ All run on 2026-12-30.
 - [x] `docs/known-limits.md`
 
 ## Owner said "merge"
+
+2026-12-30: "merge it", to the question whether to merge pull request #6 (version 1.3.1) into this repo once the last checks pass.
