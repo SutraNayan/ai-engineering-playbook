@@ -12,7 +12,7 @@ Easier first steps. The rules and the checks are the same as in 1.3.0.
 - `docs/known-limits.md` says what has been tried on a Mac and in Claude Code, and what has not.
 - EN-1 now says "every push of a branch": pushing a tag runs no check.
 
-To upgrade a project made with 1.3.0: copy `.agents/skills/` and `scripts/playbook_check.py` from a new 1.3.1 project, and write `1.3.1` in `.playbook-version`. If the project is not set up yet, also copy the "Next steps" part of `docs/setup/README.md`. Nothing else has to change.
+To upgrade a project made with 1.3.0: copy `.agents/skills/` and `scripts/playbook_check.py` from a new 1.3.1 project, and write `1.3.1` in `.playbook-version`. In `docs/QUALITY.md`, add "of a branch" to the end of EN-1's question, and leave your own notes as they are. If the project is not set up yet, also copy the "Next steps" part of `docs/setup/README.md`. Nothing else has to change.
 
 ## 1.3.0 - 2026-12-30
 

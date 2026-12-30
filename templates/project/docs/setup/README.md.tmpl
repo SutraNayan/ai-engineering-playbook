@@ -11,7 +11,7 @@ Do these in order, in a terminal in the new project folder. `docs/setup/README.m
 1. If the folder is not a git repo yet, run `git init -b main`.
 2. Run `scripts/doctor`. It lists the tools on this computer. Install the ones the project needs; `gitleaks` is always needed.
 3. Run `scripts/setup`. It installs what the project needs and switches the automatic checks on.
-4. Agree with the owner what is risky in this project. Fill in `[lanes]` in `.playbook/map.toml`, with today's date in quotes: `confirmed_by_owner = "2027-01-31"`.
+4. Agree with the owner what is risky in this project. Fill in `[lanes]` in `.playbook/map.toml`, with today's date, in quotes, as year-month-day: `confirmed_by_owner = "YYYY-MM-DD"`.
 5. Run `scripts/check`. It must end with "All checks passed". Until step 4 is done, it fails on purpose.
 6. Save it all, lock files too: `git add -A`, then `git commit -m "feat: start the project" -m "Built-with: human"` (or the AI tool's name).
 7. Make the repo on GitHub, add it as `origin`, and run `git push --no-verify -u origin main`, this once only. Then run `scripts/setup` again.

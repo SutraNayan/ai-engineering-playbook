@@ -467,7 +467,8 @@ def test_next_steps_are_short_and_in_the_order_that_works(tmp_path: Path, size: 
     # All of it is printed, so nothing but one line of introduction stands around the steps.
     assert len([line for line in text.splitlines() if line.strip()]) == 9
     assert "docs/setup/README.md" in text
-    assert re.search(r'confirmed_by_owner = "\d{4}-\d{2}-\d{2}"', text)  # it needs the quotes
+    # The quotes are needed. A real date here could be copied, and the check would believe it.
+    assert 'confirmed_by_owner = "YYYY-MM-DD"' in text
     # The first check fails until the careful list is confirmed, so that comes before it.
     order = ["scripts/doctor", "scripts/setup", "confirmed_by_owner", "scripts/check", "Built-with"]
     order.append("git push")

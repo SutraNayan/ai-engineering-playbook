@@ -22,7 +22,7 @@ All run on 2026-12-30.
 
 - On the first version of this change: `scripts/check --base origin/main` passed (1,264 tests, none skipped), and the 25 slow sample tests passed.
 - On `d7ea74a`, after the review below and the trials in Codex and Gemini CLI: all checks passed (1,265 tests, none skipped), and the 25 slow sample tests passed.
-- After that only the four points from CodeRabbit's review changed. The full check ran again before they were pushed.
+- After that only the seven points from CodeRabbit's two reviews changed. The full check ran again before each push.
 - The install and update commands in `docs/setup/ai-tools.md` were run on Linux: Claude Code's in empty settings folders, the shared one in an empty home folder and over an old copy.
 
 ## Reviewers
@@ -30,8 +30,8 @@ All run on 2026-12-30.
 | Reviewer | Company | Ran? | Findings | What was done about them |
 |---|---|---|---|---|
 | Claude | Anthropic | Yes, a fresh Claude that did not write this change followed the new steps for a small and a full project | Six minor: Git basics a newcomer lacks, and five texts that said too much or too little. On a second look, one important (a wrong minimum version of Claude Code) and two minor texts | All fixed |
-| CodeRabbit | CodeRabbit | Yes, on pull request #6 | Four minor: the date needs quotes and the steps did not show it, the help with Git was printed too and made the steps long again, and two texts were imprecise | All fixed |
-| Codex | OpenAI | Not yet: there is no pull request | | |
+| CodeRabbit | CodeRabbit | Yes, on pull request #6 | Four minor: the date needs quotes and the steps did not show it, the help with Git was printed too and made the steps long again, and two texts were imprecise. On a second look, three more minor texts: the example date could be copied as it was, the upgrade note left out EN-1's row, and this table was out of date | All fixed |
+| Codex | OpenAI | No: it was not asked to review this change | | |
 | Gemini | Google | Not yet: it runs when the owner asks | | |
 
 ## Owner saw it work
