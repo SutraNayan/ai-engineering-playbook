@@ -1,0 +1,261 @@
+#!/usr/bin/env bash
+# Install the playbook in the AI tools on this computer, update it, or remove it.
+# Works on macOS bash 3.2 and Linux. Running it again is safe.
+#
+#   scripts/update-playbook    the first time, from a copy of the playbook repo
+#   update-playbook            after that, from anywhere
+#   update-playbook --remove   take it all away again
+#
+# It downloads the newest playbook, then changes three things in your home folder:
+#   ~/.agents/skills/             start-a-project and audit-a-project, which Codex, Gemini CLI,
+#                                 Antigravity and GitHub Copilot read
+#   Claude Code's plugin          only if Claude Code is installed
+#   ~/.local/bin/update-playbook  this script, so the short command works
+# A file or link of yours with one of these names is left alone. Your projects are not
+# touched: each one stays on the version it was made with.
+set -u
+
+NAME="SutraNayan/ai-engineering-playbook"
+REPO="https://github.com/$NAME.git"
+SKILLS="start-a-project audit-a-project"
+MARKET="engineering-playbook"
+PLUGIN="playbook@$MARKET"
+# Lines that only the playbook's own files hold: the skills download it, and this script says so.
+# shellcheck disable=SC2016
+SKILL_MARK="$REPO "'"$tmp"'
+COMMAND_MARK="# Install the playbook in the AI tools on this computer, update it, or remove it."
+problems=0
+tmp=""
+
+ok() {
+  printf 'OK  %s\n' "$1"
+}
+
+problem() {
+  printf 'PROBLEM  %s\n' "$1" >&2
+  problems=1
+}
+
+# ours FILE MARK: true when FILE holds the MARK of the playbook's own files, or is empty or not
+# there yet. A link never is: writing through it would change a file somewhere else.
+ours() {
+  [ ! -L "$1" ] || return 1
+  [ ! -s "$1" ] || { [ -f "$1" ] && grep -qsF -- "$2" "$1"; }
+}
+
+# put MODE SOURCE TARGET: write TARGET in one move, so a half-written file is never left and
+# this script can replace itself while it runs.
+put() {
+  local new folder
+  folder=$(dirname "$3")
+  mkdir -p "$folder" && new=$(mktemp "$folder/.playbook.XXXXXX") || return 1
+  if cp "$2" "$new" && chmod "$1" "$new" && mv -f "$new" "$3"; then
+    return 0
+  fi
+  rm -f -- "$new"
+  return 1
+}
+
+clean_up() {
+  [ -z "$tmp" ] || rm -rf -- "$tmp"
+}
+
+copy_skills() {
+  local name target copied=""
+  for name in $SKILLS; do
+    target="$HOME/.agents/skills/$name/SKILL.md"
+    if [ -L "$HOME/.agents/skills/$name" ] || ! ours "$target" "$SKILL_MARK"; then
+      problem "$target is not from the playbook, or is a link, so it was left alone."
+    elif put 644 "$tmp/playbook/skills/$name/SKILL.md" "$target"; then
+      copied="$copied $name"
+    else
+      problem "Could not write $target."
+    fi
+  done
+  [ -z "$copied" ] || ok "Codex, Gemini CLI, Antigravity, GitHub Copilot:$copied"
+}
+
+# market_source: say where Claude Code gets the playbook from: "none", "ours", "locked" (ours,
+# at one version), "unknown" (Claude Code gave no answer), or the other place it names.
+market_source() {
+  local list source
+  if ! list=$(claude plugin marketplace list </dev/null 2>/dev/null); then
+    printf 'unknown'
+    return
+  fi
+  source=$(printf '%s\n' "$list" |
+    awk -v name="$MARKET" '$NF == name { found = 1; next } found && /Source:/ { sub(/.*Source: */, ""); print; exit }')
+  case "$source" in
+    "") printf 'none' ;;
+    "GitHub ($NAME)" | "Git ($REPO)") printf 'ours' ;;
+    "GitHub ($NAME@"* | "Git ($REPO@"*) printf 'locked' ;;
+    *) printf '%s' "$source" ;;
+  esac
+}
+
+# plugin_version: print the version of the plugin installed for this person, or nothing. One
+# that belongs to a single project (scope: project) does not count.
+plugin_version() {
+  claude plugin list </dev/null 2>/dev/null |
+    awk -v name="$PLUGIN" '
+      /@/ { found = ($NF == name) }
+      found && /Version:/ { version = $NF }
+      found && /Scope: user/ { print version; exit }'
+}
+
+update_claude() {
+  local version="$1" have source log="$tmp/claude.log"
+  if ! command -v claude >/dev/null 2>&1; then
+    printf -- '--  Claude Code is not installed: skipped\n'
+    return
+  fi
+  source=$(market_source)
+  case "$source" in
+    none | ours) ;;
+    unknown)
+      problem "Claude Code did not say which plugins it has, so it was left alone. Try: claude plugin marketplace list"
+      return
+      ;;
+    locked)
+      problem "Claude Code is locked to one version of the playbook. To unlock it, run this, then update-playbook again:
+         claude plugin marketplace remove $MARKET"
+      return
+      ;;
+    *)
+      problem "Claude Code has something else named $MARKET, from: $source. It was left alone."
+      return
+      ;;
+  esac
+  {
+    [ "$source" = ours ] || claude plugin marketplace add "$NAME"
+    claude plugin marketplace update "$MARKET"
+    # Installing again would switch on a plugin that the person switched off.
+    if [ -n "$(plugin_version)" ]; then
+      claude plugin update --scope user "$PLUGIN"
+    else
+      claude plugin install --scope user "$PLUGIN"
+    fi
+  } </dev/null >"$log" 2>&1
+  have=$(plugin_version)
+  if [ "$have" = "$version" ]; then
+    ok "Claude Code: plugin $have. Restart Claude Code if it is open."
+  else
+    problem "Claude Code has plugin version ${have:-none}, not $version. It said:"
+    sed 's/^/         /' "$log" >&2
+  fi
+}
+
+# shell_file: print the settings file of this person's shell.
+shell_file() {
+  case "${SHELL:-}" in
+    */zsh) printf '~/.zshrc' ;;
+    */bash) if [ "$(uname)" = Darwin ]; then printf '~/.bash_profile'; else printf '~/.bashrc'; fi ;;
+    *) printf '~/.profile' ;;
+  esac
+}
+
+add_command() {
+  local folder="$HOME/.local/bin"
+  # Here the folder itself may be a link: many people keep their commands elsewhere.
+  if ! ours "$folder/update-playbook" "$COMMAND_MARK"; then
+    problem "$folder/update-playbook is not from the playbook, or is a link, so it was left alone."
+    return
+  fi
+  if ! put 755 "$tmp/playbook/scripts/update-playbook" "$folder/update-playbook"; then
+    problem "Could not write $folder/update-playbook."
+    return
+  fi
+  case ":$PATH:" in
+    *":$folder:"*) ok "Next time, run: update-playbook" ;;
+    *)
+      ok "Next time, run: ~/.local/bin/update-playbook"
+      printf '    For the short form, update-playbook, paste this once and open a new terminal:\n'
+      # It starts on a new line of its own, whatever the file ends with.
+      # shellcheck disable=SC2016
+      printf '    %s >> %s\n' 'printf '\''\n%s\n'\'' '\''export PATH="$HOME/.local/bin:$PATH"'\''' "$(shell_file)"
+      ;;
+  esac
+}
+
+remove_all() {
+  local name target source
+  for name in $SKILLS; do
+    target="$HOME/.agents/skills/$name/SKILL.md"
+    if [ ! -e "$target" ] && [ ! -L "$target" ]; then
+      continue
+    elif [ -L "$HOME/.agents/skills/$name" ] || ! ours "$target" "$SKILL_MARK"; then
+      printf -- '--  %s is not from the playbook, or is a link: left alone\n' "$target"
+    elif rm -f -- "$target"; then
+      # The folder goes too, unless something of yours is in it.
+      rmdir "$HOME/.agents/skills/$name" 2>/dev/null
+      ok "Removed the skill $name"
+    else
+      problem "Could not remove $target."
+    fi
+  done
+  if command -v claude >/dev/null 2>&1; then
+    source=$(market_source)
+    case "$source" in
+      none) ;;
+      ours | locked)
+        claude plugin marketplace remove "$MARKET" </dev/null >/dev/null 2>&1
+        if [ "$(market_source)" = none ]; then
+          ok "Removed the plugin from Claude Code"
+        else
+          problem "Claude Code did not remove the plugin. Try: claude plugin marketplace remove $MARKET"
+        fi
+        ;;
+      unknown)
+        problem "Claude Code did not say which plugins it has. To remove the plugin: claude plugin marketplace remove $MARKET"
+        ;;
+      *) printf -- '--  Claude Code has something else named %s, from: %s. Left alone\n' "$MARKET" "$source" ;;
+    esac
+  fi
+  target="$HOME/.local/bin/update-playbook"
+  if [ ! -e "$target" ] && [ ! -L "$target" ]; then
+    :
+  elif ! ours "$target" "$COMMAND_MARK"; then
+    printf -- '--  %s is not from the playbook, or is a link: left alone\n' "$target"
+  elif rm -f -- "$target"; then
+    ok "Removed the command update-playbook"
+  else
+    problem "Could not remove $target."
+  fi
+  printf 'Your projects were not touched.\n'
+}
+
+main() {
+  local version
+  if [ -z "${HOME:-}" ] || [ ! -d "$HOME" ]; then
+    printf 'Your home folder could not be found (HOME is not set). Nothing was changed.\n' >&2
+    return 1
+  fi
+  case "${1:-}" in
+    "") ;;
+    --remove)
+      remove_all
+      return "$problems"
+      ;;
+    *)
+      printf 'Usage: update-playbook             install the playbook in your AI tools, or update it\n'
+      printf '       update-playbook --remove    remove it from your AI tools\n'
+      case "$1" in -h | --help) return 0 ;; *) return 2 ;; esac
+      ;;
+  esac
+  tmp=$(mktemp -d) || return 1
+  trap clean_up EXIT
+  if ! git clone --quiet --depth 1 "$REPO" "$tmp/playbook"; then
+    printf 'Could not download the playbook. Nothing was changed.\n' >&2
+    return 1
+  fi
+  version=$(cat "$tmp/playbook/VERSION") || return 1
+  version=${version%-dev}
+  printf 'Playbook %s\n' "$version"
+  copy_skills
+  update_claude "$version"
+  add_command
+  return "$problems"
+}
+
+main "$@"
+exit

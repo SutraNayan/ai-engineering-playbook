@@ -14,7 +14,7 @@ First go to the top folder of the repo to audit. In a git repo, run `top="$(git 
 Then run the command below.
 
 ```bash
-report="docs/reviews/audit-$(date +%Y-%m-%d).md"; if [ -e "$report" ]; then echo "$report already exists: ask the owner before replacing it"; else tmp="$(mktemp -d)" && echo "Playbook clone: $tmp" && git clone --quiet --depth 1 --branch v1.3.1 https://github.com/SutraNayan/ai-engineering-playbook.git "$tmp" && uv run --no-dev --project "$tmp" playbook audit . --output "$tmp/audit.md" && mkdir -p docs/reviews && cp "$tmp/audit.md" "$report"; fi
+report="docs/reviews/audit-$(date +%Y-%m-%d).md"; if [ -e "$report" ]; then echo "$report already exists: ask the owner before replacing it"; else tmp="$(mktemp -d)" && echo "Playbook clone: $tmp" && git clone --quiet --depth 1 --branch v1.4.0 https://github.com/SutraNayan/ai-engineering-playbook.git "$tmp" && uv run --no-dev --project "$tmp" playbook audit . --output "$tmp/audit.md" && mkdir -p docs/reviews && cp "$tmp/audit.md" "$report"; fi
 ```
 
 The audit refuses to write inside the repo it reads, so the report is written into the clone first and then copied to `docs/reviews/audit-$(date +%Y-%m-%d).md`, with today's date in the name. If today's report already exists, the command changes nothing and says so: ask the owner whether to replace it. If any other part fails, show the owner the message and stop.

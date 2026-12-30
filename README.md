@@ -1,107 +1,130 @@
 # AI Engineering Playbook
 
-AI agents write most of my code. This playbook is how I decide whether I can rely on it.
+Know which checks your AI-built project needs, why it needs them, and have them set up for you.
 
-It's a set of plain-language rules, automatic checks and starter templates. Every new project begins with the same standards, whichever AI tool I use: Claude Code, Codex, Gemini CLI or Antigravity.
+The playbook works with Claude Code, Codex and Gemini CLI. You don't need to be an engineer to use it.
 
-**[See the twelve principles](playbook/00-principles.md)** · **[Try it](#try-it)** · **[See a real audit](docs/learn/audit-examples/open-house-quiz.md)**
+**[How it works](#how-it-works)** · **[Which checks, and why](#which-checks-and-why)** · **[Install](#install)** · **[Use](#use)** · **[Update](#update)** · **[Remove](#remove)**
 
-## Why I built it
+## Why I made it
 
-I'm a REALTOR® in Atlanta who builds software with AI agents. I don't write most of the code by hand, so I kept coming back to one question: how can I trust code I didn't read line by line?
+I'm a REALTOR® in Atlanta, and I vibe code: I tell an AI what I want, and it writes the code. But I was never sure about the result. Is the code good enough? Is it safe? Will it be easy to change later? Is it efficient?
 
-My first rules lived inside one project, [Maya](https://nayansutradhar.com/projects/maya/), an AI phone assistant. Each new project meant pointing an AI back at Maya's notes, so I gave the rules a home of their own.
+There are plenty of tools that check these things. My problem was knowing which ones my project needed, why, and how to set them up. It's different for every technology, and it was confusing.
+
+So I put the answers in one place. The playbook tells you which checks to use for your technology and why, then sets them up. Where it has no ready-made set, your AI tool helps you choose one.
 
 ## How it works
 
 ```mermaid
 flowchart TB
-    A[I ask for a change] --> B[An AI agent builds it on a branch]
-    B --> C{The checker picks a lane}
-    C -->|small and safe| Q[Quick: fast checks]
-    C -->|bigger| N[Normal: all checks and one review]
-    C -->|risky| R[Careful: plan first, then a full review]
-    Q --> M[I say merge]
-    N --> M
-    R --> M
+    A["You say what<br/>you want to build"] --> B["You choose the technology,<br/>with your AI's help"]
+    B --> C["The playbook gives you<br/>the checks, and says why"]
+    C --> D["The AI builds<br/>one change"]
+    D --> G["<b>Good enough?</b><br/>Tests"]
+    D --> S["<b>Safe?</b><br/>Leaked passwords,<br/>security holes"]
+    D --> M["<b>Easy to change?</b><br/>Clear, tidy code"]
+    D --> E["<b>Efficient?</b><br/>Page speed"]
+    G --> F{"All passed?"}
+    S --> F
+    M --> F
+    E --> F
+    F -->|"No, the AI fixes it"| D
+    F -->|Yes| Y["You look at it<br/>and say <b>merge</b>"]
 ```
 
-The important part is the middle: **a script picks the lane, not the AI.** An agent can move a change up to a more careful lane, but never down.
+The checks run on your computer before anything goes to GitHub, and again on GitHub. They don't take the AI's word for it. The slowest one, whether your tests notice wrong code, runs once a week and before a release.
 
-| Lane | For | What it needs |
+## Which checks, and why
+
+These are ready-made for Python, and for web apps in TypeScript built with Vite:
+
+| Your question | What gets checked | Why it matters | Python | TypeScript web app |
+| --- | --- | --- | --- | --- |
+| **Good enough?** | The tests pass, and cover most of the code | You find out when a change breaks something that worked | pytest | Vitest |
+| | A real browser clicks through your screens | The parts can work alone and still fail together | – | Playwright |
+| | The tests of your main rules notice wrong code | A test that can't fail proves nothing | mutmut | Stryker |
+| **Safe?** | Passwords or keys left in the code | Anyone who sees the code could use them | gitleaks | gitleaks |
+| | Common unsafe patterns in the code | Some mistakes let attackers in | semgrep | semgrep |
+| | Known security holes in the packages you use | Most of your app is code other people wrote | pip-audit | npm audit |
+| **Easy to change?** | Tidy code, and simple functions | You, or the next AI, can still understand it later | ruff | Prettier, ESLint |
+| | Every value is the kind it should be | It catches mix-ups before anyone runs the code | pyright | TypeScript |
+| | The parts stay separate | You can replace one part without breaking the rest | import-linter | dependency-cruiser |
+| **Efficient?** | Pages load fast | People leave slow pages | – | Lighthouse |
+| **For everyone?** | Common accessibility problems | People with disabilities should be able to use it | – | axe |
+
+**No tool finds everything.** These catch common problems, and you still look at the result before you say merge. Python has no ready-made speed check yet.
+
+**A small tool gets fewer checks:** tests, tidy code, the kinds of values, leaked passwords, and keys kept in one place. A full project gets them all.
+
+The full lists say who makes each tool and what it can't see: [every project](profiles/base/common/README.md), [Python](profiles/language/python-service/README.md), [TypeScript](profiles/language/typescript-web/README.md) and [web apps](profiles/product/web-app/README.md).
+
+**Using something else?** Your AI tool goes through the same questions with you and sets up the checks you approve.
+
+**Already have a project?** The playbook can look it over and list what's missing. It adds one report and doesn't change your code.
+
+## Install
+
+You need a Mac or Linux, [Git](https://git-scm.com/downloads), [uv](https://docs.astral.sh/uv/getting-started/installation/), and at least one AI tool: Claude Code, Codex or Gemini CLI. For your first project you'll also need a free [GitHub](https://github.com/signup) account and a few small tools. The project's setup tells you which ones are missing.
+
+Run these two lines in a terminal:
+
+```sh
+git clone https://github.com/SutraNayan/ai-engineering-playbook.git playbook-setup
+playbook-setup/scripts/update-playbook
+```
+
+It sets up every tool it can and tells you what it did. If it shows you one more line to paste, paste it and open a new terminal. You can then delete the `playbook-setup` folder.
+
+[What it changes on your computer, and how to do it by hand](docs/setup/ai-tools.md)
+
+## Use
+
+Open your AI tool in an empty folder for a new project, or in the folder of a project you already have. Then type:
+
+| Your tool | Start a new project | Look over a project you have |
 | --- | --- | --- |
-| **Quick** | Small, safe changes of 50 lines or fewer | The fast checks |
-| **Normal** | New features and bigger changes | All the checks, a short plan and one review |
-| **Careful** | Money, private data, logins, messages to real people, fair housing wording, or the rules themselves | A plan I agree to first, all the checks and a full review |
+| Claude Code | `/playbook:start-a-project` | `/playbook:audit-a-project` |
+| Codex | `$start-a-project` | `$audit-a-project` |
+| Gemini CLI | `Use the start-a-project skill` | `Use the audit-a-project skill` |
 
-## What's inside
+After that, tell your AI tool what you want in plain words. For each change, it works like this:
 
-- **[Twelve principles](playbook/00-principles.md)** that apply to every project
-- **[45 quality questions](playbook/01-questions.md)**, each with the evidence a person can look at
-- **[A seven-step process](playbook/02-process.md)** from idea to working code, with a checklist of what I approve at each step
-- **A start command** that creates a new project with its checks, automatic tests and AI instructions already in place
-- **An audit command** that compares an existing project with the playbook and writes a catch-up plan
-- **Parts you can swap:** each outside library or service sits behind its own adapter, and the checks fail when it doesn't
-- **A full check before you push a branch**, so problems are caught on your computer first
-- **A "what works" list** of approved features: a change that alters or removes one of their tests always gets a careful review
-- **[Nineteen decision records](docs/adr/README.md)** with the options, the choice and the reason
+1. The AI builds the change on its own branch, away from your working version.
+2. A script decides how careful to be. The AI can ask for more care, never for less.
+3. The checks run. If one fails, the AI fixes the problem before going on.
+4. You look at the result. When you're happy, you say "merge".
 
-## Try it
+| The change is | For example | What it needs |
+| --- | --- | --- |
+| **Quick** | A small fix or new wording, 50 lines or fewer | The fast checks |
+| **Normal** | A new feature | All the checks and one review |
+| **Careful** | Money, private data, logins, messages to real people | A plan you agree to first, all the checks and a full review |
 
-You need a Mac or Linux, [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git. A new project's checks also need `gitleaks` (its setup guide shows how to install it), and [Node.js](https://nodejs.org/) if it has web screens. Windows hasn't been tried.
-
-First, get the playbook:
+## Update
 
 ```sh
-git clone --branch v1.3.1 https://github.com/SutraNayan/ai-engineering-playbook.git
+update-playbook
 ```
 
-**Audit a project you already have.** This only reads it and changes nothing:
+This updates your AI tools. Projects you've already made stay as they are, so an update can't break them. See [what's new](CHANGELOG.md).
+
+## Remove
 
 ```sh
-uv run --no-dev --project ai-engineering-playbook playbook audit path/to/your-project --output audit.md
+update-playbook --remove
 ```
 
-**Or start a new project:**
+This takes the playbook out of your AI tools. Your projects keep working.
 
-```sh
-uv run --no-dev --project ai-engineering-playbook playbook init my-new-project --name "My new project" --owner "Your Name" --size small --language python-service
-```
+## Good to know
 
-Pick your technology from what the project needs. If there's no ready-made profile for it, leave `--language` out: the project then sets up its own checks ([step 5](playbook/02-process.md)).
+- **It's still young.** Some parts haven't been proven in daily use, and Windows hasn't been tried. Here's [the honest list](docs/known-limits.md).
+- **It started in real estate,** so its review list includes fair housing and private listing remarks. If you work in another field, change `docs/reviews/checklist.md` in your project.
+- **Want to know more?** Read [the principles](playbook/00-principles.md), [the seven steps](playbook/02-process.md) or [how it all fits together](docs/learn/README.md).
 
-The new project's `docs/setup/README.md` walks you through the rest. Its first check stops until you confirm what counts as careful in `.playbook/map.toml`. That's on purpose, because it's the one thing the playbook can't decide for you.
+I set the goals and made the decisions. Claude Code wrote the code and most of the documents.
 
-**Or do it from inside your AI tool.** For Claude Code (2.1.292 or later), run this once in a terminal, then type `/playbook:start-a-project` in Claude Code:
+If something doesn't work or could be clearer, please [open an issue](https://github.com/SutraNayan/ai-engineering-playbook/issues). You can also find me on [LinkedIn](https://www.linkedin.com/in/nayansutradharatl/) or at [nayansutradhar.com](https://nayansutradhar.com/).
 
-```sh
-claude plugin install playbook --marketplace SutraNayan/ai-engineering-playbook
-```
-
-One more line covers Codex, Gemini CLI and others that share a skills folder: see [Connect your AI tools](docs/setup/ai-tools.md).
-
-## How it's checked
-
-- The playbook follows its own rules, and `scripts/check` runs every check in one go.
-- It has more than 1,200 automatic tests, which cover 98% of the command's code.
-- Three sample projects are built from the templates, and each one has to pass its own checks.
-
-**It's still young.** Version 1.3.1 is from December 2026, and some parts haven't been proven in daily use. I keep an honest list in [What hasn't been proven yet](docs/known-limits.md).
-
-## My role, and how AI helped
-
-I set the goals, made or approved the decisions, and chose the limits, such as 50 lines for a quick change. Claude proposed many of the options, and Claude Code wrote the code and most of the documents. Each [decision record](docs/adr/README.md) says who decided.
-
-This is a cleaned-up copy of my private playbook, with private project details and internal planning notes removed.
-
-## Make it yours
-
-The careful list and review checklist reflect my work in real estate, including fair housing and MLS rules. If you work in another field, change those first, in [`playbook/review-checklist.md`](playbook/review-checklist.md).
-
-## Let's connect
-
-If you build with AI agents, I'd love to know how you decide what to trust. If you see something I could do better, please open an issue. You can also find me on [LinkedIn](https://www.linkedin.com/in/nayansutradharatl/) or at [nayansutradhar.com](https://nayansutradhar.com/).
-
-## License
-
-[MIT](LICENSE)
+[MIT license](LICENSE)
