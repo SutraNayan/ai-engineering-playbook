@@ -267,10 +267,11 @@ def assert_early_exit_fails(sample: Sample, project: Path) -> None:
     for profile in chosen:
         path, text = EARLY_EXITS[profile]
         (project / path).write_text(text, encoding="utf-8")
-    done = run(project, "scripts/check")
-    # Taken away before anything can fail here: later tests copy this project.
-    for profile in chosen:
-        (project / EARLY_EXITS[profile][0]).unlink()
+    try:
+        done = run(project, "scripts/check")
+    finally:  # Later tests copy this project, so nothing planted may stay in it.
+        for profile in chosen:
+            (project / EARLY_EXITS[profile][0]).unlink()
     output = done.stdout + done.stderr
     assert done.returncode == 1, output[-6000:]
     report = (project / ".check-report" / "latest.md").read_text(encoding="utf-8")
@@ -378,11 +379,13 @@ def assert_bent_run_fails(
     added = {name.replace("server/__package__", server): body for name, body in added.items()}
     for name, body in added.items():
         (project / name).write_text(body, encoding="utf-8")
-    wait_for_old_preview(project)
-    done = one_check(project, qid, tool)
+    try:
+        wait_for_old_preview(project)
+        done = one_check(project, qid, tool)
+    finally:
+        for name in added:
+            (project / name).unlink()
     output = done.stdout + done.stderr
-    for name in added:
-        (project / name).unlink()
     assert done.returncode != 0, output[-6000:]
     assert message in output, output[-6000:]
     print(

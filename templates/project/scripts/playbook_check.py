@@ -1718,10 +1718,16 @@ def is_protected(path: str, protected: Sequence[str]) -> bool:
 
 def what_works_hits(changes: Sequence[FileChange], protected: Sequence[str]) -> list[str]:
     """The first protected test the change alters, and the list itself if it loses a line. A
-    submodule in a protected folder holds tests, whatever its own name is."""
+    submodule counts when it is in a protected folder or holds a protected test, whatever its
+    own name is: git names only the submodule, not the files in it."""
     pinned = [c.old_path or c.path for c in changes if c.submodule and c.loses_lines]
-    altered = [*changed_tests(changes), *pinned]
-    hits = [path for path in altered if is_protected(path, protected)][:1]
+    hits = [path for path in changed_tests(changes) if is_protected(path, protected)]
+    hits += [
+        path
+        for path in pinned
+        if is_protected(path, protected) or any(p.startswith(f"{path}/") for p in protected)
+    ]
+    hits = hits[:1]
     if any(c.loses_lines and (c.old_path or c.path) == WHAT_WORKS for c in changes):
         hits.append(WHAT_WORKS)
     return [f"what works ({path})" for path in hits]

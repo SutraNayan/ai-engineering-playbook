@@ -1364,7 +1364,15 @@ def test_a_protected_folder_that_is_a_submodule_is_protected(tmp_path: Path, lis
     assert repo.sentence() == f"Careful: touches what works ({path})." + existing(path)
 
 
-@pytest.mark.parametrize(("listed", "path"), [("`shared/`", "shared"), ("`lib/`", "lib/shared")])
+@pytest.mark.parametrize(
+    ("listed", "path"),
+    [
+        ("`shared/`", "shared"),
+        ("`lib/`", "lib/shared"),
+        ("`shared/tests/test_x.py`", "shared"),
+        ("`shared/tests/`", "shared"),
+    ],
+)
 def test_a_protected_submodule_need_not_be_named_like_a_test(
     tmp_path: Path, listed: str, path: str
 ) -> None:

@@ -312,7 +312,7 @@ text = "Checks run before every commit and every push"
 min_size = "small"
 applies_when = "always"
 answered_by = "kit"
-evidence = "The pre-commit hook blocks a commit while a quick check fails, and the pre-push hook blocks a push while any check fails, except the slow ones that run weekly."
+evidence = "The pre-commit hook blocks a commit while a quick check fails, and the pre-push hook blocks the push of a branch while any check fails, except the slow ones that run weekly. Pushing a tag runs no check."
 
 [[question]]
 id = "EN-2"
