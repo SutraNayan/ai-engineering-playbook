@@ -107,7 +107,7 @@ def test_threshold_placeholder_replaced(tmp_path: Path) -> None:
 def test_schedule_is_carried_into_step() -> None:
     result = compose.compose(load("fake-lang"), CAT, "full", set())
     by_id = {s.question_id: s for s in result.steps}
-    assert by_id["RE-3"].schedule == "nightly"
+    assert by_id["RE-3"].schedule == "weekly"
     assert by_id["CQ-1"].schedule == "every"
 
 

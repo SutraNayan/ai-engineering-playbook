@@ -19,17 +19,17 @@ Right after the project folder is made:
 
 ## What CI proves and what stays manual
 
-- **Proven automatically in CI:** on a fresh Linux machine, the CI job named `check` runs `scripts/setup --ci` and then `scripts/check`, on every pull request and every push to `main`. So every setup command in `.playbook/setup.txt` and every check are proven on each change; if this guide's commands are wrong, the build fails. Every night, and when a release tag such as `v1.2.0` is pushed, it runs `scripts/check --all`, which adds the slow checks.
+- **Proven automatically in CI:** on a fresh Linux machine, the CI job named `check` runs `scripts/setup --ci` and then `scripts/check`, on every pull request and every push to `main`. So every setup command in `.playbook/setup.txt` and every check are proven on each change; if this guide's commands are wrong, the build fails. Every week, and when a release tag such as `v1.2.0` is pushed, it runs `scripts/check --all`, which adds the slow checks.
 - **Manual, not proven in CI:** installing and signing in to the AI tools and `gh` (`scripts/doctor` shows what is missing), switching on the checks before each commit and push (`scripts/setup` does it on your computer; `scripts/setup --ci` skips it), switching on branch protection (it needs a person signed in to GitHub, and GitHub Pro on a private repo), saying "merge", and anything in "Manual steps" below, such as making accounts or entering keys. CI uses dummy values for those.
 
 ## How a change reaches `main`
 
 Nothing goes straight onto `main`. This works on GitHub's free plan:
 
-1. **Before each commit**, on your computer, the pre-commit hooks look for secrets in what you are committing, run the quick checks the profiles mark for it, and check the commit message. **Before each push**, a hook refuses a push to `main`. They are switched on by step 5 below. A hook catches mistakes; a person can still skip it on purpose with `--no-verify`, and AI agents never do.
-2. **On each pull request**, CI runs the `check` job. Its result shows on the pull request.
-3. **To merge**, the owner says "merge". Then the owner or the AI tool runs `scripts/merge <number>`, with the pull request's number. It merges only when GitHub says the pull request can merge and every check on its latest commit has finished and passed. Otherwise it prints one line saying why and merges nothing. It always makes a merge commit, which keeps each commit's own message, so every commit CI checked on the pull request reaches `main` unchanged. It never squashes or rebases. GitHub allows merge commits unless someone turns them off in the repo's settings (General, "Pull Requests"); leave "Allow merge commits" on.
-4. **After the merge**, CI runs again on `main`. If it fails there, or in the nightly run, a second CI job called `alarm` opens a GitHub issue titled "main is broken:" and the commit, with a link to the failed run. Fix it on a branch and merge the fix the same way; then close the issue.
+1. **Before each commit**, on your computer, the pre-commit hooks look for secrets in what you are committing, run the quick checks the profiles mark for it, and check the commit message. **Before each push**, a hook refuses a push to `main`, and runs the full check before a push of any other branch. If the check fails, or something is not committed, the push stops and says what to do. They are switched on by step 5 below. A hook catches mistakes; a person can still skip it on purpose with `--no-verify`, and AI agents never do.
+2. **On each pull request**, CI runs the `check` job. Its result shows on the pull request. Open one only when the work is ready: the full check has passed and, for a normal or careful change, an AI that did not build it has reviewed it on your computer.
+3. **To merge**, the owner says "merge". Then the owner or the AI tool runs `scripts/merge <number>`, with the pull request's number. It merges only when GitHub says the pull request can merge and every check on its latest commit has finished and passed. Otherwise it prints one line saying why and merges nothing. It always makes a merge commit, which keeps each commit's own message, so every commit CI checked on the pull request reaches `main` unchanged. When GitHub has no minutes, the owner can say "backup merge" instead ([merge skill](../../.agents/skills/merge/SKILL.md), section 6). It never squashes or rebases. GitHub allows merge commits unless someone turns them off in the repo's settings (General, "Pull Requests"); leave "Allow merge commits" on.
+4. **After the merge**, CI runs again on `main`. If it fails there, or in the weekly run, a second CI job called `alarm` opens a GitHub issue titled "main is broken:" and the commit, with a link to the failed run. Fix it on a branch and merge the fix the same way; then close the issue.
 
 ## Steps from an empty computer
 
@@ -47,7 +47,31 @@ Nothing goes straight onto `main`. This works on GitHub's free plan:
 - **Why:** the checks need `gitleaks` and the tools the profiles use; the AI tools need to be installed and signed in before you work with them.
 - **Command:** `scripts/doctor`.
 - **Check it worked:** every tool you use shows "installed", and each AI tool you use shows "signed in". It shows "sign-in not checked" for Gemini CLI, which has no documented way to ask.
-- **If it fails:** install the missing tool from its publisher's own site, or sign in with the command it names, then run `scripts/doctor` again. It only reports, so it is safe to run any time.
+- **If it fails:** for `gitleaks`, see "Install gitleaks" just below. Install any other missing tool from its publisher's own site, or sign in with the command it names, then run `scripts/doctor` again. It only reports, so it is safe to run any time.
+
+#### Install gitleaks
+
+`gitleaks` looks for passwords and keys. `scripts/check` needs it, so without it every push is stopped.
+
+- **On a Mac:** `brew install gitleaks`.
+- **On Linux, or in a cloud session** (an Intel or AMD machine): paste all of this. It installs the version CI uses, and stops if the download is not the right file.
+
+```
+(
+  set -e
+  version=8.30.1
+  sha256=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+  file="gitleaks_$${version}_linux_x64.tar.gz"
+  folder=$$(mktemp -d)
+  cd "$$folder"
+  curl -sSfL -O "https://github.com/gitleaks/gitleaks/releases/download/v$${version}/$${file}"
+  printf '%s  %s\n' "$$sha256" "$$file" | sha256sum --check --strict
+  mkdir -p "$$HOME/.local/bin"
+  tar -xzf "$$file" -C "$$HOME/.local/bin" gitleaks
+)
+```
+
+**Check it worked:** `scripts/doctor` shows `gitleaks: installed`. If it still says missing, add the folder `~/.local/bin` to your `PATH`.
 
 ### Step 3: Install what the project needs
 
@@ -67,17 +91,19 @@ After them, `scripts/setup` asks GitHub to protect `main`, so a change can merge
 
 - **Who:** either.
 - **Why:** it proves the project works on this computer.
-- **Command:** `scripts/check`. Add `--all` to also run the slow checks that CI runs nightly, and `--record` to copy the results into `docs/QUALITY.md`.
+- **Command:** `scripts/check`. Add `--all` to also run the slow checks that CI runs weekly, and `--record` to copy the results into `docs/QUALITY.md`.
 - **Check it worked:** it ends with "All checks passed".
 - **If it fails:** each failed check prints FAIL, its question ID and the end of its output; the full output is in `.check-report/`. Ask your AI tool to fix it, or look the ID up in `docs/QUALITY.md` to see what that check is for.
 
-### Step 5: Switch on the checks before each commit
+### Step 5: Switch on the checks before each commit and push
 
 - **Who:** owner, once per copy of the repo.
-- **Why:** the hooks in `.pre-commit-config.yaml` catch a secret or a bad commit message before it leaves this computer, and refuse a push to `main`.
+- **Why:** the hooks in `.pre-commit-config.yaml` catch a secret, a bad commit message or a failing check before it leaves this computer, and refuse a push to `main`.
 - **Command:** `scripts/setup` does this for you (the base profile's setup line, shown in step 3): `uv tool install pre-commit==4.7.0` installs pre-commit once per computer, and `uvx pre-commit install` switches the hooks on in this repo. To do it by hand, run those two commands. They need `uv`; `scripts/doctor` shows whether this computer has it.
 - **Check it worked:** it prints `pre-commit installed at .git/hooks/pre-commit`, `pre-commit installed at .git/hooks/commit-msg` and `pre-commit installed at .git/hooks/pre-push`.
 - **If it fails:** run it inside the repo folder (it needs the `.git` folder). The first commit afterwards takes a few minutes while pre-commit fetches gitleaks; later commits are quick.
+- **A push looks stuck:** it prints nothing until the check ends, which can take minutes. Let it finish.
+- **In a Claude Code cloud session:** open one project at a time. The checks then switch on by themselves (`scripts/cloud-start`).
 
 ### Step 6: Merge a pull request
 

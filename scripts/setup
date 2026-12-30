@@ -2,8 +2,9 @@
 # Install what this project needs on this computer, then try to switch on branch protection.
 # Works on macOS bash 3.2 and Linux. Safe to run again: every step can be repeated.
 #
-#   scripts/setup        everything
-#   scripts/setup --ci   skip the steps that need a person (CI runs this)
+#   scripts/setup                   everything
+#   scripts/setup --ci              skip the steps that need a person (CI runs this)
+#   scripts/setup --no-protection   everything but step 2 (scripts/cloud-start runs this)
 #
 # 1. Runs each command in .playbook/setup.txt (written from the chosen profiles),
 #    stopping at the first one that fails. With --ci, each command sees
@@ -18,13 +19,15 @@ set -u
 cd "$(dirname "$0")/.." || exit 1
 
 usage() {
-  printf 'usage: scripts/setup [--ci]\n'
+  printf 'usage: scripts/setup [--ci] [--no-protection]\n'
 }
 
 ci=0
+protect=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --ci) ci=1 ;;
+    --no-protection) protect=0 ;;
     -h | --help)
       usage
       exit 0
@@ -154,6 +157,8 @@ install_steps || exit 1
 
 if [ "$ci" -eq 1 ]; then
   printf 'Branch protection skipped (--ci): it needs a person signed in to GitHub.\n'
+elif [ "$protect" -eq 0 ]; then
+  printf 'Branch protection skipped (--no-protection).\n'
 else
   protect_main
 fi

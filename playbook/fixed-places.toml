@@ -98,6 +98,12 @@ min_size = "small"
 applies_when = "always"
 
 [[place]]
+path = "docs/what-works.md"
+holds = "Each feature the owner has approved, and the tests that protect it"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
 path = "docs/glossary.md"
 holds = "Each project word with its one meaning"
 min_size = "full"

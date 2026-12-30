@@ -4,7 +4,7 @@ What fills each part from step 3, why it won, what lost, and what it costs.
 
 The project's needs choose the technology. Whether the playbook already has a profile (a ready-made set of checks) for it never counts for or against an option.
 
-Every choice is shown to the owner as a decision table before they pick. The table lives in its decision record in `docs/adr/`; link it from the row below.
+The owner sees a decision table for every choice before picking. The table lives in its decision record in `docs/adr/`; link it from the row below. Every table has the row "Exit plan: how we'd swap it, and roughly what it costs", and it is always filled in.
 
 ## The map
 

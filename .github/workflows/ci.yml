@@ -1,7 +1,10 @@
 name: ci
 
+# Each update to a pull request is checked once, as a pull request, and main is checked again
+# after a merge. A bare `push:` would also run for the branch and use twice the minutes.
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:

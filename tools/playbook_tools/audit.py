@@ -34,6 +34,7 @@ FULL_MARKER = "docs/07-build-plan.md"
 MAP_FILE = ".playbook/map.toml"
 CI_WORKFLOW = ".github/workflows/ci.yml"
 PRE_COMMIT = ".pre-commit-config.yaml"
+WHAT_WORKS = "docs/what-works.md"
 THREAT_MODEL = "docs/security/threat-model.md"
 SECRET_SCANNING = "Secret scanning"  # noqa: S105 (an area name, not a secret)
 SCREEN_SIGNS = ("docs/04-ux-and-ui-design.md", "docs/design")
@@ -46,11 +47,19 @@ CANNOT_TELL: dict[str, str] = {
 }
 # Enforcement first (CI, pre-commit hooks, merge helper, scripts/check), then security.
 ENFORCEMENT_ORDER = (CI_WORKFLOW, PRE_COMMIT, "scripts/merge", "scripts/check")
-ENFORCEMENT_EXTRA = ("scripts/playbook_check.py", "scripts/setup", "scripts/doctor")
+ENFORCEMENT_EXTRA = (
+    "scripts/playbook_check.py",
+    "scripts/push-check",
+    "scripts/cloud-start",
+    "scripts/setup",
+    "scripts/doctor",
+)
 SECURITY_ORDER = (SECRET_SCANNING, THREAT_MODEL)
 SCANNERS = ("gitleaks", "trufflehog", "detect-secrets")
 VERSION_PATTERN = re.compile(r"^(\d+(?:\.\d+)*)(-dev)?$")
 FIX_COPY = "run `playbook init` in a scratch folder and copy `{path}` from it"
+ARCHITECTURE = "docs/03-architecture.md"
+SHAPE_HEADING = re.compile(r"^## Overall shape[ \t]*$", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -210,7 +219,7 @@ def _file_gap(repo: Path, rule: FixedPlace) -> Gap:
 
 
 def _handled_elsewhere(path: str) -> bool:
-    return path in (VERSION_FILE, CI_WORKFLOW, PRE_COMMIT)
+    return path in (VERSION_FILE, CI_WORKFLOW, PRE_COMMIT, WHAT_WORKS)
 
 
 def check_places(
@@ -255,6 +264,28 @@ def check_version(repo: Path, latest: str) -> tuple[str | None, list[Gap]]:
         ),
     )
     return version, [gap]
+
+
+def check_shape(repo: Path, size: str) -> list[Gap]:
+    """A full project's architecture doc needs its "Overall shape" section (EX-5, 1.2.0).
+    A missing doc is already a gap of its own."""
+    text = _read(repo / ARCHITECTURE)
+    if size != "full" or text is None or SHAPE_HEADING.search(text):
+        return []
+    gap = Gap(
+        area=ARCHITECTURE,
+        expected=(
+            f'`{ARCHITECTURE}` with an "Overall shape" section: the decision table, the split '
+            "triggers and a link to the decision record (EX-5)"
+        ),
+        found="the file has no `## Overall shape` heading",
+        fix=(
+            'write the "Overall shape" section as a fresh `playbook init` project has it: pick '
+            "the shape with the decision table, list the split triggers and link the decision "
+            "record in `docs/adr/`"
+        ),
+    )
+    return [gap]
 
 
 def _workflow_texts(repo: Path) -> dict[str, str]:
@@ -332,6 +363,9 @@ def check_secret_scanning(repo: Path) -> list[Gap]:
 CHECKER_EXPECTS = "what `playbook_check.py` expects"
 
 
+WHAT_WORKS_EXPECTS = "every approved feature listed with tests that exist (RE-7)"
+
+
 CLAUDE_FIX = (
     "move the rules in `CLAUDE.md` into `AGENTS.md` first, "
     "then make `CLAUDE.md` exactly `@AGENTS.md`"
@@ -344,6 +378,8 @@ def _problem_gap(line: str) -> Gap:
     what, _, fix = rest.partition(" → ")
     if where == "CLAUDE.md":
         fix = CLAUDE_FIX
+    if where == "RE-7":
+        return Gap(area=WHAT_WORKS, expected=WHAT_WORKS_EXPECTS, found=what, fix=fix)
     return Gap(area=where, expected=CHECKER_EXPECTS, found=what, fix=fix)
 
 
@@ -352,16 +388,19 @@ def run_checker(root: Path, repo: Path, command: str) -> list[Gap]:
     script = root / CHECKER
     argv = [sys.executable, "-B", str(script), "--root", str(repo), command]
     done = subprocess.run(argv, capture_output=True, text=True, check=False)  # noqa: S603
-    if done.returncode not in (0, 1):
+    if done.returncode == 0:
+        return []  # what-works says how the list stands even when all is well
+    problems = [line for line in done.stdout.splitlines() if line.strip()]
+    if done.returncode != 1 or not problems:  # An uncaught error in Python also exits with 1.
         found = (done.stderr.strip().splitlines() or ["did not run"])[-1]
         return [Gap(f"{command} check", "the check runs", found, "report this to the playbook")]
-    return [_problem_gap(line) for line in done.stdout.splitlines() if line.strip()]
+    return [_problem_gap(line) for line in problems]
 
 
 def check_scripts(root: Path, repo: Path) -> list[Gap]:
-    """The checker's structure, adapters and workflows checks."""
+    """The checker's structure, adapters, workflows and what-works checks."""
     gaps: list[Gap] = []
-    for command in ("structure", "adapters", "workflows"):
+    for command in ("structure", "adapters", "workflows", "what-works"):
         if command == "structure" and not (repo / MAP_FILE).is_file():
             continue  # the missing map is already a gap
         gaps += run_checker(root, repo, command)
@@ -401,6 +440,7 @@ def audit_repo(repo: Path, playbook_root: Path) -> AuditResult:
     size, why = size_reason(repo)
     flags, inferred = infer_flags(repo)
     gaps, skipped = check_places(repo, rules, size, flags)
+    gaps += check_shape(repo, size)
     version, version_gaps = check_version(repo, latest)
     gaps += version_gaps + check_ci(repo) + check_pre_commit(repo) + check_secret_scanning(repo)
     gaps += check_scripts(playbook_root, repo)

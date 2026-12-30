@@ -23,7 +23,12 @@ GAPS = {
     "PE-1": "no speed budget tool is checked for this language yet",
     "SE-2": "no security pattern scanner is checked for this language yet",
 }
-LANGUAGE_IDS = ("CQ-1", "CQ-2", "CQ-3", "CQ-4", "CQ-6", "RE-2", "RE-3", "SE-2", "SE-3", "PE-1")
+# The profile questions release 1.2.0 added; fixture profiles answer them with a gap.
+SHAPE_IDS = ("CQ-8", "CQ-9", "RE-6", "SE-7")
+LANGUAGE_IDS = (
+    *("CQ-1", "CQ-2", "CQ-3", "CQ-4", "CQ-6", "RE-2", "RE-3", "SE-2", "SE-3", "PE-1"),
+    *SHAPE_IDS,
+)
 
 
 def confirm_lanes(project: Path, date: str = "2026-12-14") -> None:
@@ -213,6 +218,13 @@ def test_full_project_has_every_fixed_place_for_its_flags(tmp_path: Path) -> Non
     init.init_project(opts)
     for place in PLACES:
         assert (opts.target / place.path).is_file(), place.path
+
+
+def test_init_full_writes_the_shape_sections(tmp_path: Path) -> None:
+    opts = options(tmp_path, root=make_root(tmp_path))
+    init.init_project(opts)
+    text = (opts.target / "docs" / "03-architecture.md").read_text(encoding="utf-8")
+    assert "## Overall shape" in text.splitlines()
 
 
 def test_small_project_has_only_small_places(tmp_path: Path) -> None:
@@ -521,10 +533,18 @@ def test_package_name_refuses_a_name_with_no_usable_package(name: str) -> None:
         init.package_name(name)
 
 
-@pytest.mark.parametrize("name", ["Tests", "mutants", "Email", "json", "Site", "class", "Import"])
+@pytest.mark.parametrize(
+    "name", ["Tests", "mutants", "Boundaries", "Email", "json", "Site", "class", "Import"]
+)
 def test_package_name_refuses_a_name_that_collides(name: str) -> None:
     with pytest.raises(ValueError, match="choose a different --name"):
         init.package_name(name)
+
+
+def test_package_name_refuses_the_boundary_contracts_module() -> None:
+    # server/boundaries.py holds the import-linter contracts; a package of that name would hide it.
+    with pytest.raises(ValueError, match="boundaries is already the name of a file or folder"):
+        init.package_name("Boundaries")
 
 
 FILES_PROFILE = f"""code_roots = ["app/__package__"]
@@ -726,7 +746,7 @@ def test_init_writes_lanes_with_profile_guard_rails(tmp_path: Path) -> None:
     lanes = data["lanes"]
     assert lanes["confirmed_by_owner"] == ""
     assert lanes["core"] == []
-    assert lanes["guard_rails"] == ["server/pyproject.toml"]
+    assert lanes["guard_rails"] == ["server/pyproject.toml", "server/.semgrep/settings.yml"]
     assert set(lanes["careful"]) == CAREFUL_KEYS
     assert all(value == [] for value in lanes["careful"].values())
 
@@ -750,3 +770,75 @@ def test_new_project_agents_md_teaches_the_lanes(tmp_path: Path) -> None:
     assert text.index("## Rules") < text.index("## Lanes") < text.index("## Map")
     for needed in ("lane:careful", "git revert -m 1 <merge commit>", "scripts/merge a b c"):
         assert needed in text, needed
+
+
+def agents_md(tmp_path: Path, size: str) -> tuple[Path, str]:
+    """A new project of this size, and the text of its AGENTS.md."""
+    opts = options(tmp_path / size, size=size)
+    init.init_project(opts)
+    return opts.target, (opts.target / "AGENTS.md").read_text(encoding="utf-8")
+
+
+READ_WHAT_WORKS = "1. `docs/what-works.md`: what is approved and must keep working."
+READ_MORE = """
+2. `docs/adr/README.md`: what was already decided, and why.
+3. `docs/07-build-plan.md`: what is being built now."""
+
+
+@pytest.mark.parametrize("size", ["small", "full"])
+def test_agents_md_says_what_to_read_first(tmp_path: Path, size: str) -> None:
+    project, text = agents_md(tmp_path, size)
+    more = READ_MORE if size == "full" else ""
+    section = f"\n\n## Read first\n\n{READ_WHAT_WORKS}{more}\n\n## Protect what works\n"
+    assert section in text
+    assert text.index("## What this project is") < text.index("## Read first")
+    named = set(re.findall(r"docs/[\w./-]+\.md", text))
+    assert [path for path in sorted(named) if not (project / path).is_file()] == []
+
+
+@pytest.mark.parametrize("size", ["small", "full"])
+def test_agents_md_protects_what_works(tmp_path: Path, size: str) -> None:
+    _, text = agents_md(tmp_path, size)
+    problem = (
+        "Write it in `docs/backlog.md` and tell the owner." if size == "full" else "Tell the owner."
+    )
+    assert (
+        f"""
+## Protect what works
+
+- Change only what the task needs.
+- If the task would change how something in `docs/what-works.md` behaves, stop and ask the owner \
+first. Say what would change, and why.
+- Editing a line of code near an approved feature is fine, if it still behaves the same.
+- Noticed another problem? {problem} Don't fix it in this change.
+- For a bug: first write a test that fails because of the bug, then fix it, then run the full check.
+- Never change or delete a test just to make it pass.
+- After the owner has seen a feature work and said so, add its line to `docs/what-works.md` in the \
+same pull request.
+
+## Rules
+"""
+        in text
+    )
+
+
+@pytest.mark.parametrize("size", ["small", "full"])
+def test_agents_md_says_when_to_switch_the_checks_on_and_when_to_push(
+    tmp_path: Path, size: str
+) -> None:
+    _, text = agents_md(tmp_path, size)
+    rules = text.split("## Rules", 1)[1].split("\n## ", 1)[0]
+    for needed in (
+        "- Before your first commit in a new copy of the project, run `scripts/doctor`. If it says "
+        "the automatic checks are off, run `scripts/setup`.",
+        "- In a Claude Code cloud session, open one project at a time, so its checks switch on by "
+        "themselves. In any other cloud session, run `scripts/setup` first.",
+        "- Push only finished work, and open the pull request when it is ready: the full check has "
+        "passed and, for a normal or careful change, a local review is done. Each push to an open "
+        "pull request uses GitHub minutes. Work that is committed and passes the full check may "
+        "be pushed before its pull request is ready, to keep it safe.",
+        "- A push runs the full check first and prints nothing until it ends, which can take "
+        "minutes. To see it work, commit, run `scripts/check --base origin/main`, then push: a "
+        "commit that passed is not checked again, unless `origin/main` has moved since.",
+    ):
+        assert needed in rules, needed

@@ -20,6 +20,12 @@ List every person or system that uses it, and how: a screen, a phone call, a mes
 
 Not written yet.
 
+## Who might use it later
+
+Who else might use it later (another person, another program, an AI agent), and when. Step 3 uses this for the split triggers. Write "nobody" if that is the answer.
+
+Not written yet.
+
 ## Size
 
 Spike, small tool or full project, and why. Moving up a size later is allowed; write down when and why.

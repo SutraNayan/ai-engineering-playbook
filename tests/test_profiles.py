@@ -50,7 +50,7 @@ def test_valid_profile_loads() -> None:
     assert profile.setup == ("echo setup-fake-lang",)
     assert profile.answers["RE-2"].threshold == profiles.Threshold(80, "min", "% lines")
     assert profile.answers["CQ-1"].schedule == "every"
-    assert profile.answers["RE-3"].schedule == "nightly"
+    assert profile.answers["RE-3"].schedule == "weekly"
     catalogue = load_questions(ROOT / "playbook" / "questions.toml")
     for sub in ("language/fake-lang", "language/fake-strict", "product/web-app"):
         loaded = profiles.load_profile(FIXTURES / sub)
@@ -123,7 +123,7 @@ def test_base_answers_nothing_and_needs_publishers(tmp_path: Path) -> None:
 
 
 def test_threshold_and_schedule_values_checked(tmp_path: Path) -> None:
-    body = '[answers.CQ-1]\ntool = "t"\ncommand = "c"\npublisher = "p"\nschedule = "weekly"\n'
+    body = '[answers.CQ-1]\ntool = "t"\ncommand = "c"\npublisher = "p"\nschedule = "hourly"\n'
     with pytest.raises(ValueError, match="schedule"):
         profiles.load_profile(make(tmp_path, "a", body))
     body = answer("CQ-1") + 'threshold = { value = 1, direction = "sideways", unit = "x" }\n'
@@ -131,6 +131,12 @@ def test_threshold_and_schedule_values_checked(tmp_path: Path) -> None:
         profiles.load_profile(make(tmp_path, "b", body))
     with pytest.raises(ValueError, match="kind"):
         profiles.load_profile(make(tmp_path, "c", "", kind="odd"))
+
+
+def test_an_unknown_schedule_is_refused(tmp_path: Path) -> None:
+    body = answer("CQ-1") + 'schedule = "nightly"\n'
+    with pytest.raises(ValueError, match="use every or weekly"):
+        profiles.load_profile(make(tmp_path, "lang", body))
 
 
 def test_find_profiles_and_duplicates(tmp_path: Path) -> None:
@@ -176,18 +182,18 @@ def test_ci_setup_must_be_pinned_to_a_commit(tmp_path: Path) -> None:
     assert not any(good in e for e in errors)
 
 
-def test_precommit_may_not_name_a_nightly_step(tmp_path: Path) -> None:
+def test_precommit_may_not_name_a_weekly_step(tmp_path: Path) -> None:
     body = (
         answer("CQ-1") + f'[answers.CQ-2]\ntool = "slow"\ncommand = "true"\npublisher = "{PUB}"\n'
     )
-    body += 'schedule = "nightly"\n'
+    body += 'schedule = "weekly"\n'
     extra = 'precommit = ["CQ-1", "CQ-2"]'
     profile = profiles.load_profile(make(tmp_path, "lang", body, extra=extra))
     errors = [
         e for e in profiles.validate_profile(profile, [q("CQ-1"), q("CQ-2")]) if "precommit" in e
     ]
     assert len(errors) == 1, errors
-    assert "CQ-2" in errors[0] and "nightly" in errors[0]
+    assert "CQ-2" in errors[0] and "weekly" in errors[0]
 
 
 def test_code_roots_and_folders_load_and_need_path_and_holds(tmp_path: Path) -> None:

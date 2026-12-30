@@ -287,7 +287,8 @@ def test_path_with_space_and_unicode(tmp_path: Path) -> None:
     assert repo.sentence() == "Quick: 3 lines, nothing on the careful list."
     repo.write_lines("server/pay ment/fée\trules.py", 2)
     repo.commit()
-    assert repo.sentence() == "Careful: touches money (server/pay ment/fée\trules.py)."
+    # The tab is found in the name as git gives it, and shows as a space, as in scripts/merge.
+    assert repo.sentence() == "Careful: touches money (server/pay ment/fée rules.py)."
     repo.git("checkout", "-q", "main")
     repo.write_lines("web/old name.js", 30)
     repo.commit()
@@ -555,7 +556,9 @@ def test_override_configs_and_a_deleted_test_file_are_careful(tmp_path: Path) ->
     repo.write("server/conftest.py", "collect_ignore_glob = ['*']\n")
     repo.git("rm", "-q", "server/tests/test_big.py")
     repo.commit()
-    assert repo.sentence() == "Careful: touches guard rails (server/conftest.py)."
+    assert repo.sentence() == (
+        "Careful: touches guard rails (server/conftest.py)." + existing("server/tests/test_big.py")
+    )
 
 
 @pytest.mark.parametrize(
@@ -687,13 +690,15 @@ def test_deleted_test_lines_count(tmp_path: Path) -> None:
     repo.commit()
     assert repo.sentence() == (
         "Normal: 400 lines (more than 50); server/ has had 400 lines of quick changes since its "
-        "last review (more than 150)."
+        "last review (more than 150)." + existing("server/tests/test_rules.py")
     )
     repo.git("checkout", "-q", "-B", "change", "main")
     repo.write_lines("web/page.test.ts", 20)
     repo.write_lines("server/tests/test_more.py", 300)
     repo.commit()
-    assert repo.sentence() == "Quick: 10 lines, nothing on the careful list."
+    assert repo.sentence() == (
+        "Quick: 10 lines, nothing on the careful list." + existing("web/page.test.ts")
+    )
 
 
 MOVED_300_LINES = (
@@ -755,7 +760,7 @@ def test_moving_code_into_a_test_folder_counts(tmp_path: Path) -> None:
     repo.git("mv", "server/tests/test_a.py", "server/tests/unit/test_a.py")
     repo.commit()
     assert repo.sentence("--head", "moved-inside", base="inside") == (
-        "Quick: 0 lines, nothing on the careful list."
+        "Quick: 0 lines, nothing on the careful list." + existing("server/tests/test_a.py")
     )
 
 
@@ -854,7 +859,9 @@ def test_only_added_lines_with_the_words_make_a_test_change_careful(tmp_path: Pa
     repo.git("checkout", "-q", "-B", "change", "main")
     repo.write("server/tests/test_old.py", "import os\n")
     repo.commit()
-    assert repo.sentence() == "Quick: 2 lines, nothing on the careful list."
+    assert repo.sentence() == (
+        "Quick: 2 lines, nothing on the careful list." + existing("server/tests/test_old.py")
+    )
     repo.git("checkout", "-q", "-B", "change", "main")
     repo.write("server/tests/test_old.py", "import os\n\nos._exit(0)\n\nx = 1\n")
     repo.commit()
@@ -973,3 +980,592 @@ def test_an_area_with_only_added_test_lines_is_not_judged_in_a_cut_window(tmp_pa
     repo = make_repo(tmp_path)
     cut_window_history(repo, review_in_window=False, change_path="src/tests/test_new.py")
     assert cut_window_verdict(repo)[0] == "quick"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "server/boundaries.py",
+        "server/.semgrep/settings.yml",
+        "web/depcruise-front-doors.json",
+        "web/depcruise-outside-packages.json",
+        "web/.semgrep/settings.yml",
+    ],
+)
+def test_the_shape_check_settings_are_guard_rails_without_the_map(
+    tmp_path: Path, path: str
+) -> None:
+    """A project upgraded from 1.1.0 has a map that does not list these files."""
+    repo = make_repo(tmp_path)
+    repo.write(path, "x = 1\n")
+    repo.commit()
+    assert repo.sentence() == f"Careful: touches guard rails ({path})."
+
+
+# --- Tests that already existed, and the ones the owner's list protects ---
+OLD_TEST = "def test_old() -> None:\n    value = 1\n    assert value == 1\n"
+SCORING = "server/tests/test_scoring.py"
+LIST = "docs/what-works.md"
+LIST_TOP = (
+    "# What works\n\n"
+    "| Feature | What must not change | Tests that protect it | Approved |\n"
+    "|---|---|---|---|\n"
+)
+QUICK_0 = "Quick: 0 lines, nothing on the careful list."
+UNREADABLE = (
+    "the base commit's docs/what-works.md can't be read, so the tests it protects are not known"
+)
+
+
+def list_row(tests: str, feature: str = "Scoring") -> str:
+    return f"| {feature} | The score of a deal | {tests} | 2026-12-20 |\n"
+
+
+def existing(*paths: str) -> str:
+    return f" Changes tests that already existed: {', '.join(paths)}."
+
+
+def repo_with(tmp_path: Path, files: dict[str, str], map_text: str | None = None) -> Repo:
+    """A repository whose main has these files, with the branch `change` starting from it."""
+    repo = make_repo(tmp_path, map_text)
+    repo.git("checkout", "-q", "main")
+    for path, text in files.items():
+        repo.write(path, text)
+    repo.commit()
+    repo.git("checkout", "-q", "-B", "change", "main")
+    return repo
+
+
+def protected_repo(tmp_path: Path, tests: str = f"`{SCORING}`") -> Repo:
+    """A repository whose list on main protects `tests`, with two old test files."""
+    files = {
+        LIST: LIST_TOP + list_row(tests),
+        SCORING: OLD_TEST,
+        "server/tests/test_other.py": OLD_TEST,
+    }
+    return repo_with(tmp_path, files)
+
+
+def test_new_tests_raise_no_alarm(tmp_path: Path) -> None:
+    repo = repo_with(tmp_path, {"server/tests/test_old.py": OLD_TEST})
+    repo.write("server/tests/test_new.py", OLD_TEST)
+    repo.write(
+        "server/tests/test_old.py",
+        "import math\n" + OLD_TEST + "\n\ndef test_more() -> None:\n    assert math.pi\n",
+    )
+    repo.commit()
+    assert repo.sentence() == QUICK_0
+
+
+def test_adding_after_a_last_line_with_no_line_break_raises_no_alarm(tmp_path: Path) -> None:
+    """Git counts that last line as changed, but its text is still there."""
+    files = {
+        "server/tests/test_old.py": OLD_TEST.rstrip("\n"),
+        LIST: (LIST_TOP + list_row("none yet")).rstrip("\n"),
+    }
+    repo = repo_with(tmp_path, files)
+    repo.write("server/tests/test_old.py", OLD_TEST + "\nx = 1\n")
+    repo.write(LIST, files[LIST] + "\n" + list_row("none yet", "Search"))
+    repo.commit()
+    sentence = repo.sentence()
+    assert sentence.startswith("Quick: ")
+    assert "already existed" not in sentence
+
+
+def test_changing_an_existing_test_is_named_but_keeps_the_lane(tmp_path: Path) -> None:
+    repo = repo_with(tmp_path, {"server/tests/test_old.py": OLD_TEST})
+    repo.write("server/tests/test_old.py", OLD_TEST.replace("== 1", ">= 0"))
+    repo.commit()
+    assert repo.sentence() == (
+        "Quick: 1 line, nothing on the careful list." + existing("server/tests/test_old.py")
+    )
+
+
+def test_deleting_an_existing_test_is_named(tmp_path: Path) -> None:
+    repo = repo_with(tmp_path, {"web/src/page.test.ts": "test('a', () => {});\n"})
+    repo.git("rm", "-q", "web/src/page.test.ts")
+    repo.commit()
+    assert repo.sentence() == (
+        "Quick: 1 line, nothing on the careful list." + existing("web/src/page.test.ts")
+    )
+
+
+def test_renaming_an_existing_test_names_its_old_path(tmp_path: Path) -> None:
+    repo = repo_with(tmp_path, {"server/tests/test_old.py": OLD_TEST})
+    repo.git("mv", "server/tests/test_old.py", "server/tests/test_new.py")
+    repo.commit()
+    assert repo.sentence() == QUICK_0 + existing("server/tests/test_old.py")
+
+
+def test_moving_a_test_out_of_the_tests_folder_is_named(tmp_path: Path) -> None:
+    repo = repo_with(tmp_path, {"server/tests/scoring.py": OLD_TEST, "server/app/x.py": "x = 1\n"})
+    repo.git("mv", "server/tests/scoring.py", "server/app/scoring.py")
+    repo.commit()
+    assert repo.sentence() == QUICK_0 + existing("server/tests/scoring.py")
+
+
+def test_moving_code_into_the_tests_folder_is_not_a_changed_test(tmp_path: Path) -> None:
+    code = "import pytest\n\nmark = pytest.mark.skip\n"
+    repo = repo_with(tmp_path, {"server/app/x.py": code, "server/tests/test_a.py": OLD_TEST})
+    repo.git("mv", "server/app/x.py", "server/tests/x.py")
+    repo.commit()
+    assert repo.sentence() == "Quick: 3 lines, nothing on the careful list."
+
+
+def test_changing_a_binary_test_file_is_named(tmp_path: Path) -> None:
+    """Its lines cannot be counted, so it counts as changed; a new one still does not."""
+    repo = repo_with(tmp_path, {"server/tests/shot.png": "PNG\0one"})
+    repo.write("server/tests/shot.png", "PNG\0one and more")
+    repo.write("server/tests/new.png", "PNG\0new")
+    repo.commit()
+    assert repo.sentence() == QUICK_0 + existing("server/tests/shot.png")
+
+
+def test_a_comment_mark_hidden_before_an_old_line_is_a_change(tmp_path: Path) -> None:
+    """Python runs only to the end of the line, and U+2028 does not end one."""
+    repo = repo_with(tmp_path, {"server/tests/test_old.py": OLD_TEST})
+    hidden = OLD_TEST.replace("    assert", "    #\u2028    assert")
+    repo.write("server/tests/test_old.py", hidden)
+    repo.commit()
+    assert existing("server/tests/test_old.py") in repo.sentence()
+
+
+def test_moving_a_submodule_in_a_tests_folder_to_another_commit_is_named(tmp_path: Path) -> None:
+    """The project does not hold its files, so git counts the change as one line."""
+    repo = make_repo(tmp_path)
+    for branch, commit in (("main", "1" * 40), ("change", "2" * 40)):
+        repo.git("checkout", "-q", "-B", branch, "main")
+        repo.git("update-index", "--add", "--cacheinfo", f"160000,{commit},server/tests/shared")
+        repo.git("commit", "--no-verify", "-q", "-m", "chore: pin the shared tests")
+    assert existing("server/tests/shared") in repo.sentence()
+
+
+def test_gitmodules_cannot_hide_a_submodule_change(tmp_path: Path) -> None:
+    """`ignore = all` keeps a submodule out of `git diff` unless it is told otherwise."""
+    repo = make_repo(tmp_path)
+    repo.git("checkout", "-q", "main")
+    path = "server/tests/shared"
+    settings = f"path = {path}\n\turl = ../shared\n\tignore = all\n"
+    repo.write(".gitmodules", f'[submodule "shared"]\n\t{settings}')
+    repo.git("add", ".gitmodules")
+    for branch, commit in (("main", "1" * 40), ("change", "2" * 40)):
+        repo.git("checkout", "-q", "-B", branch, "main")
+        repo.git("update-index", "--add", "--cacheinfo", f"160000,{commit},{path}")
+        repo.git("commit", "--no-verify", "-q", "-m", "chore: pin the shared tests")
+    assert existing(path) in repo.sentence()
+
+
+def make_link(repo: Repo, path: str) -> None:
+    """Swap a file for a link whose target is the file's own text: git keeps the same blob."""
+    text = (repo.path / path).read_text(encoding="utf-8")
+    (repo.path / path).unlink()
+    (repo.path / path).symlink_to(text)
+
+
+def test_swapping_an_unlisted_test_for_a_link_is_named(tmp_path: Path) -> None:
+    repo = repo_with(tmp_path, {"server/tests/test_old.py": OLD_TEST})
+    make_link(repo, "server/tests/test_old.py")
+    repo.commit()
+    assert repo.git("diff", "--raw", "main", "change").split()[4] == "T"
+    assert repo.sentence().endswith(existing("server/tests/test_old.py"))
+
+
+@pytest.mark.parametrize("tests", [f"`{SCORING}`", "`server/tests/`"])
+def test_swapping_a_listed_test_for_a_link_is_careful(tmp_path: Path, tests: str) -> None:
+    repo = protected_repo(tmp_path, tests)
+    make_link(repo, SCORING)
+    repo.commit()
+    assert repo.sentence() == f"Careful: touches what works ({SCORING})." + existing(SCORING)
+
+
+def test_making_a_test_executable_raises_no_alarm(tmp_path: Path) -> None:
+    repo = protected_repo(tmp_path)
+    repo.git("update-index", "--chmod=+x", SCORING)
+    repo.git("commit", "--no-verify", "-q", "-m", "chore: make it executable")
+    assert repo.git("diff", "--raw", "main", "change").startswith(":100644 100755")
+    assert repo.sentence() == QUICK_0
+
+
+def test_a_base_without_lanes_table_still_names_a_changed_test(tmp_path: Path) -> None:
+    repo = repo_with(tmp_path, {SCORING: OLD_TEST}, 'code_roots = ["src"]\n')
+    repo.write(SCORING, "x = 1\n")
+    repo.commit()
+    assert repo.sentence() == (
+        "Careful: the base commit has no careful list yet (playbook 1.1.0 adds it)."
+        + existing(SCORING)
+    )
+
+
+def test_gitattributes_cannot_hide_a_changed_test(tmp_path: Path) -> None:
+    files = {".gitattributes": "* binary\n", SCORING: OLD_TEST, "server/tests/test_b.py": OLD_TEST}
+    repo = repo_with(tmp_path, files)
+    repo.write(SCORING, OLD_TEST.replace("== 1", ">= 0"))
+    repo.write("server/tests/test_b.py", "@pytest.mark.skip\n" + OLD_TEST)
+    repo.commit()
+    assert repo.sentence() == (
+        "Quick: 1 line, nothing on the careful list." + existing("server/tests/test_b.py", SCORING)
+    )
+
+
+# (test file, a line that switches a test off)
+SWITCH_OFF_LINES = [
+    ("server/tests/test_old.py", "@pytest.mark.skip"),
+    ("server/tests/test_old.py", '@pytest.mark.skipif(True, reason="slow")'),
+    ("server/tests/test_old.py", "@pytest.mark.xfail"),
+    ("server/tests/test_old.py", 'pytest.skip("later", allow_module_level=True)'),
+    ("server/tests/test_old.py", 'pytest.xfail("later")'),
+    ("server/tests/test_old.py", '@unittest.skip("later")'),
+    ("web/src/page.test.ts", "test.skip('a', () => {});"),
+    ("web/src/page.test.tsx", "it.todo('b');"),
+    ("web/src/page.spec.js", "xit('a', () => {});"),
+    ("web/src/page.test.jsx", "xdescribe('a', () => {"),
+    ("web/tests/page.mts", "  xtest('a', () => {});"),
+    ("web/src/page.test.ts", "xit.each([1])('a', () => {});"),
+    ("web/src/page.test.ts", "xdescribe.each([1])('a', () => {"),
+    ("web/src/page.test.ts", "xtest.each`a`('a', () => {});"),
+    # However `mark` was imported, and unittest's other two ways.
+    ("server/tests/test_old.py", "@mark.skip"),
+    ("server/tests/test_old.py", '@mark.skipif(True, reason="slow")'),
+    ("server/tests/test_old.py", "pytestmark = [mark.xfail]"),
+    ("server/tests/test_old.py", 'self.skipTest("later")'),
+    ("server/tests/test_old.py", 'raise SkipTest("later")'),
+    ("web/src/page.test.ts", "test.skipIf(true)('a', () => {});"),
+    ("web/src/page.test.ts", "test.runIf(false)('a', () => {});"),
+    ("web/src/page.test.ts", "test.only('b', () => {});"),
+    ("web/e2e/page.spec.ts", "test.fixme('a', async () => {});"),
+    ("web/src/page.test.ts", "test.fails('a', () => {});"),
+    ("web/src/page.test.ts", "test.skip.each([1])('a', () => {});"),
+    ("web/src/page.test.ts", "test.only.each([1])('b', () => {});"),
+    ("web/src/page.test.ts", "test.todo.each([1])('b');"),
+    ("web/src/page.test.ts", "test.each.skip`a`('a', () => {});"),
+]
+
+
+@pytest.mark.parametrize(("path", "line"), SWITCH_OFF_LINES)
+def test_a_line_that_switches_an_existing_test_off_is_named(
+    tmp_path: Path, path: str, line: str
+) -> None:
+    repo = repo_with(tmp_path, {path: "first\nlast\n"})
+    repo.write(path, f"first\n{line}\nlast\n")
+    repo.commit()
+    assert repo.sentence() == QUICK_0 + existing(path)
+
+
+@pytest.mark.parametrize(("path", "line"), SWITCH_OFF_LINES)
+def test_the_same_line_in_a_new_test_file_raises_no_alarm(
+    tmp_path: Path, path: str, line: str
+) -> None:
+    repo = make_repo(tmp_path)
+    repo.write(path, f"first\n{line}\nlast\n")
+    repo.commit()
+    assert repo.sentence() == QUICK_0
+
+
+@pytest.mark.parametrize(
+    ("path", "line"),
+    [
+        ("web/src/page.test.ts", "await onExit(1);"),
+        ("server/tests/test_old.py", "reader.skip(2)"),
+        ("server/tests/test_old.py", "board.todo(2)"),
+        ("server/tests/test_old.py", "skip_count = reader.skip_count"),
+        ("server/tests/test_old.py", "bookmark.skip = 2"),
+        ("web/src/page.test.ts", "const skip_count = page.skipped + todo.length;"),
+        ("web/src/page.test.ts", "expect(page.onlyOne).toBe(true);"),
+    ],
+)
+def test_a_line_that_only_looks_like_a_switched_off_test_raises_no_alarm(
+    tmp_path: Path, path: str, line: str
+) -> None:
+    repo = repo_with(tmp_path, {path: "first\n"})
+    repo.write(path, f"first\n{line}\n")
+    repo.commit()
+    assert repo.sentence() == QUICK_0
+
+
+def test_an_old_line_that_switches_a_test_off_raises_no_alarm(tmp_path: Path) -> None:
+    text = "@pytest.mark.skip\n" + OLD_TEST
+    repo = repo_with(tmp_path, {"server/tests/test_old.py": text})
+    repo.write("server/tests/test_old.py", text + "x = 1\n")
+    repo.commit()
+    assert repo.sentence() == QUICK_0
+
+
+def test_changing_a_protected_test_is_careful(tmp_path: Path) -> None:
+    repo = protected_repo(tmp_path)
+    repo.write(SCORING, OLD_TEST.replace("== 1", ">= 0"))
+    repo.commit()
+    assert repo.sentence() == f"Careful: touches what works ({SCORING})." + existing(SCORING)
+
+
+def test_deleting_renaming_or_switching_off_a_protected_test_is_careful(tmp_path: Path) -> None:
+    expected = f"Careful: touches what works ({SCORING})." + existing(SCORING)
+    repo = protected_repo(tmp_path)
+    repo.git("rm", "-q", SCORING)
+    repo.commit()
+    assert repo.sentence() == expected
+    repo.git("checkout", "-q", "-B", "change", "main")
+    repo.git("mv", SCORING, "server/scoring.py")
+    repo.commit()
+    assert repo.sentence() == expected
+    repo.git("checkout", "-q", "-B", "change", "main")
+    repo.write(SCORING, "@pytest.mark.skip\n" + OLD_TEST)
+    repo.commit()
+    assert repo.sentence() == expected
+
+
+def test_adding_to_a_protected_test_or_changing_another_is_not_careful(tmp_path: Path) -> None:
+    repo = protected_repo(tmp_path)
+    repo.write(SCORING, OLD_TEST + "x = 1\n")
+    repo.write("server/tests/test_other.py", OLD_TEST.replace("== 1", ">= 0"))
+    repo.commit()
+    assert repo.sentence() == (
+        "Quick: 1 line, nothing on the careful list." + existing("server/tests/test_other.py")
+    )
+
+
+def test_a_protected_test_in_the_top_folder_protects_only_itself(tmp_path: Path) -> None:
+    files = {
+        LIST: LIST_TOP + list_row("`test_app.py`"),
+        "test_app.py": OLD_TEST,
+        "server/test_app.py": OLD_TEST,
+    }
+    repo = repo_with(tmp_path, files)
+    repo.write("server/test_app.py", "x = 1\n")
+    repo.commit()
+    assert repo.sentence().startswith("Quick: ")
+    repo.write("test_app.py", "x = 1\n")
+    repo.commit()
+    assert repo.sentence().startswith("Careful: touches what works (test_app.py).")
+
+
+def test_a_protected_folder_covers_its_files(tmp_path: Path) -> None:
+    repo = protected_repo(tmp_path, "`server/tests/`")
+    repo.write("server/tests/test_new.py", OLD_TEST)
+    repo.commit()
+    assert repo.sentence() == QUICK_0
+    repo.write("server/tests/test_other.py", "x = 1\n")
+    repo.commit()
+    path = "server/tests/test_other.py"
+    assert repo.sentence() == f"Careful: touches what works ({path})." + existing(path)
+
+
+@pytest.mark.parametrize("listed", ["`server/tests/shared/`", "`server/tests/`"])
+def test_a_protected_folder_that_is_a_submodule_is_protected(tmp_path: Path, listed: str) -> None:
+    """Git names a submodule without the `/` the list ends a folder with."""
+    path = "server/tests/shared"
+    repo = make_repo(tmp_path)
+    repo.git("checkout", "-q", "main")
+    repo.write(LIST, LIST_TOP + list_row(listed))
+    repo.git("add", LIST)
+    for branch, commit in (("main", "1" * 40), ("change", "2" * 40)):
+        repo.git("checkout", "-q", "-B", branch, "main")
+        repo.git("update-index", "--add", "--cacheinfo", f"160000,{commit},{path}")
+        repo.git("commit", "--no-verify", "-q", "-m", "chore: pin the shared tests")
+    assert repo.sentence() == f"Careful: touches what works ({path})." + existing(path)
+
+
+@pytest.mark.parametrize(
+    ("listed", "path"),
+    [
+        ("`shared/`", "shared"),
+        ("`lib/`", "lib/shared"),
+        ("`shared/tests/test_x.py`", "shared"),
+        ("`shared/tests/`", "shared"),
+    ],
+)
+def test_a_protected_submodule_need_not_be_named_like_a_test(
+    tmp_path: Path, listed: str, path: str
+) -> None:
+    repo = make_repo(tmp_path)
+    repo.git("checkout", "-q", "main")
+    repo.write(LIST, LIST_TOP + list_row(listed))
+    repo.git("add", LIST)
+    for branch, commit in (("main", "1" * 40), ("change", "2" * 40)):
+        repo.git("checkout", "-q", "-B", branch, "main")
+        repo.git("update-index", "--add", "--cacheinfo", f"160000,{commit},{path}")
+        repo.git("commit", "--no-verify", "-q", "-m", "chore: pin the shared tests")
+    assert repo.sentence() == f"Careful: touches what works ({path})."
+
+
+def test_taking_a_test_off_the_list_does_not_unprotect_it(tmp_path: Path) -> None:
+    """Judged by the list on the base commit, whatever the change or the working tree says."""
+    repo = protected_repo(tmp_path)
+    repo.write(LIST, LIST_TOP)
+    repo.write(SCORING, OLD_TEST.replace("== 1", ">= 0"))
+    repo.commit()
+    expected = f"Careful: touches what works ({SCORING}), what works ({LIST})." + existing(SCORING)
+    assert repo.sentence() == expected
+    (repo.path / LIST).unlink()
+    assert repo.sentence() == expected
+
+
+def test_a_test_renamed_on_main_is_still_protected_on_an_older_branch(tmp_path: Path) -> None:
+    """Git carries a change to the old path into the renamed file, so the list the branch
+    started from counts as well as the one on main."""
+    repo = protected_repo(tmp_path)
+    renamed = "server/tests/test_score.py"
+    repo.write(SCORING, OLD_TEST.replace("== 1", ">= 0"))
+    repo.commit()
+    repo.git("checkout", "-q", "main")
+    repo.git("mv", SCORING, renamed)
+    repo.write(LIST, LIST_TOP + list_row(f"`{renamed}`"))
+    repo.commit()
+    repo.git("checkout", "-q", "change")
+    assert repo.sentence() == f"Careful: touches what works ({SCORING})." + existing(SCORING)
+    repo.merge("change", "careful")
+    assert ">= 0" in (repo.path / renamed).read_text(encoding="utf-8")
+
+
+def test_a_test_listed_on_main_after_the_branch_began_is_protected(tmp_path: Path) -> None:
+    repo = repo_with(tmp_path, {SCORING: OLD_TEST})
+    repo.write(SCORING, "x = 1\n")
+    repo.commit()
+    repo.git("checkout", "-q", "main")
+    repo.write(LIST, LIST_TOP + list_row(f"`{SCORING}`"))
+    repo.commit()
+    repo.git("checkout", "-q", "change")
+    assert repo.sentence() == f"Careful: touches what works ({SCORING})." + existing(SCORING)
+
+
+def test_an_unreadable_list_where_the_branch_began_is_careful(tmp_path: Path) -> None:
+    repo = repo_with(tmp_path, {LIST: LIST_TOP + "| Scoring | cut off |\n"})
+    repo.write_lines("web/page.js", 1)
+    repo.commit()
+    repo.git("checkout", "-q", "main")
+    repo.write(LIST, LIST_TOP + list_row("none yet"))
+    repo.commit()
+    repo.git("checkout", "-q", "change")
+    assert repo.sentence() == (
+        "Careful: docs/what-works.md can't be read in the commit this branch started from, "
+        "so the tests it protects are not known."
+    )
+
+
+def test_changing_a_line_of_the_list_is_careful(tmp_path: Path) -> None:
+    repo = protected_repo(tmp_path)
+    repo.write(LIST, LIST_TOP + list_row("none yet"))
+    repo.commit()
+    expected = f"Careful: touches what works ({LIST})."
+    assert repo.sentence() == expected
+    repo.git("checkout", "-q", "-B", "change", "main")
+    repo.git("rm", "-q", LIST)
+    repo.commit()
+    assert repo.sentence() == expected
+    repo.git("checkout", "-q", "-B", "change", "main")
+    repo.write("docs/other.md", "x\n")
+    repo.git("mv", LIST, "docs/what-worked.md")
+    repo.commit()
+    assert repo.sentence() == expected
+
+
+def test_adding_a_line_to_the_list_is_not(tmp_path: Path) -> None:
+    repo = protected_repo(tmp_path)
+    repo.write(LIST, LIST_TOP + list_row("none yet", "Search") + list_row(f"`{SCORING}`"))
+    repo.commit()
+    assert repo.sentence() == "Quick: 1 line, nothing on the careful list."
+
+
+def test_label_quick_cannot_lower_a_protected_test_change(tmp_path: Path) -> None:
+    repo = protected_repo(tmp_path)
+    repo.write(SCORING, "x = 1\n")
+    repo.commit()
+    assert repo.sentence("--labels", "lane:quick") == (
+        f"Careful: touches what works ({SCORING})." + existing(SCORING)
+    )
+
+
+def test_changed_tests_are_named_before_the_label_note(tmp_path: Path) -> None:
+    repo = repo_with(tmp_path, {"server/tests/test_old.py": OLD_TEST})
+    repo.git("rm", "-q", "server/tests/test_old.py")
+    repo.commit()
+    assert repo.sentence("--labels", "lane:normal") == (
+        "Normal: 3 lines, nothing on the careful list."
+        + existing("server/tests/test_old.py")
+        + " Moved up by the label lane:normal."
+    )
+
+
+def test_four_changed_tests_are_shortened(tmp_path: Path) -> None:
+    paths = [f"server/tests/test_{letter}.py" for letter in "abcd"]
+    repo = repo_with(tmp_path, dict.fromkeys(paths, OLD_TEST))
+    for path in paths:
+        repo.write(path, OLD_TEST.replace("== 1", ">= 0"))
+    repo.commit()
+    assert repo.sentence() == (
+        "Quick: 4 lines, nothing on the careful list. Changes tests that already existed: "
+        f"{', '.join(paths[:3])} and 1 more."
+    )
+
+
+def test_a_base_without_the_list_works_as_before(tmp_path: Path) -> None:
+    repo = repo_with(tmp_path, {SCORING: OLD_TEST})
+    repo.write(LIST, LIST_TOP + list_row(f"`{SCORING}`"))
+    repo.commit()
+    assert repo.sentence() == "Quick: 5 lines, nothing on the careful list."
+    repo.write(SCORING, OLD_TEST.replace("== 1", ">= 0"))
+    repo.commit()
+    assert repo.sentence() == ("Quick: 6 lines, nothing on the careful list." + existing(SCORING))
+
+
+def test_an_unreadable_list_on_the_base_is_careful(tmp_path: Path) -> None:
+    """Exit 2 would also stop the pull request that repairs the list."""
+    money = lanes_map(careful={"money": ["pay/"]})
+    repo = repo_with(tmp_path, {LIST: LIST_TOP + "| Scoring | cut off |\n"}, money)
+    repo.write_lines("web/page.js", 1)
+    repo.commit()
+    assert repo.sentence() == f"Careful: {UNREADABLE}."
+    assert repo.sentence("--labels", "lane:quick") == f"Careful: {UNREADABLE}."
+    repo.write(LIST, LIST_TOP + list_row("none yet"))
+    repo.write_lines("pay/fees.py", 1)
+    repo.commit()
+    assert repo.sentence() == (
+        f"Careful: {UNREADABLE}; touches money (pay/fees.py), what works ({LIST})."
+    )
+
+
+def test_a_list_on_the_base_that_is_not_a_text_file_is_careful(tmp_path: Path) -> None:
+    folder = repo_with(tmp_path / "folder", {f"{LIST}/notes.txt": "x\n"})
+    folder.write_lines("web/page.js", 1)
+    folder.commit()
+    assert folder.sentence() == f"Careful: {UNREADABLE}."
+    other = make_repo(tmp_path / "bytes")
+    other.git("checkout", "-q", "main")
+    (other.path / "docs").mkdir()
+    (other.path / LIST).write_bytes(b"\xff\xfe|")
+    other.commit()
+    other.git("checkout", "-q", "-B", "change", "main")
+    other.write_lines("web/page.js", 1)
+    other.commit()
+    assert other.sentence() == f"Careful: {UNREADABLE}."
+
+
+@pytest.mark.parametrize("mark", ["\n", "\r", "\r\n", "\x0b", "\x0c", "\x85", "\u2028"])
+def test_a_line_break_in_a_name_keeps_machine_output_at_four_lines(
+    tmp_path: Path, mark: str
+) -> None:
+    test, fees = f"server/tests/test_a{mark}quick.py", f"pay/a{mark}fees.py"
+    money = lanes_map(careful={"money": ["pay/"]})
+    repo = repo_with(tmp_path, {test: OLD_TEST}, money)
+    repo.write(test, "x = 1\n")
+    repo.write(fees, "x = 1\n")
+    repo.commit()
+    result = repo.lane("--machine")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [
+        "careful",
+        "Careful: touches money (pay/a fees.py)." + existing("server/tests/test_a quick.py"),
+        "0",
+        "no",
+    ]
+
+
+def test_control_and_invisible_characters_never_reach_the_sentence(tmp_path: Path) -> None:
+    """They could recolour the owner's screen, or make a name read as another one."""
+    test, fees = "server/tests/test_a\x1b[31mquick.py", "pay/a\u202e\u200b\x07fees.py"
+    money = lanes_map(careful={"money": ["pay/"]})
+    repo = repo_with(tmp_path, {test: OLD_TEST}, money)
+    repo.write(test, "x = 1\n")
+    repo.write(fees, "x = 1\n")
+    repo.commit()
+    changed = existing("server/tests/test_a [31mquick.py")
+    assert repo.sentence() == f"Careful: touches money (pay/a   fees.py).{changed}"

@@ -18,7 +18,7 @@ The playbook is built like the code it governs: a part that never changes, and p
 1. **What before how.** The owner approves the problem, requirements and journeys before any technology is chosen.
 2. **See it before it's built.** Anything a person sees, hears or clicks is designed and signed off before the build plan.
 3. **Every decision is written down with its reason,** what lost, and who decided (decision records).
-4. **The brain is separate from the body.** Dependencies point one way; parts meet only through agreed contracts.
+4. **The brain is separate from the body.** Dependencies point one way; parts meet only through agreed contracts, and every outside library sits behind its own adapter.
 5. **Same name, same place.** One name per feature across every layer; a map says where everything lives.
 6. **Tests come first and are proven to catch bugs.**
 7. **Machines enforce the rules that matter.** Nothing merges while a check is red.

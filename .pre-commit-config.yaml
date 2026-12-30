@@ -30,3 +30,12 @@ repos:
         stages: [pre-push]
         pass_filenames: false
         always_run: true
+        fail_fast: true
+      - id: playbook-push-check
+        name: full check before a push (EN-1)
+        entry: scripts/push-check
+        language: system
+        stages: [pre-push]
+        pass_filenames: false
+        always_run: true
+        verbose: true

@@ -12,7 +12,7 @@ You guide the owner from an idea to a project folder that follows the playbook. 
 Run this in a terminal.
 
 ```bash
-tmp="$(mktemp -d)" && git clone --quiet --depth 1 --branch v1.1.1 https://github.com/SutraNayan/ai-engineering-playbook.git "$tmp" && echo "$tmp"
+tmp="$(mktemp -d)" && git clone --quiet --depth 1 --branch v1.3.0 https://github.com/SutraNayan/ai-engineering-playbook.git "$tmp" && echo "$tmp"
 ```
 
 It prints the folder it cloned into. Below, `<playbook>` means that folder. If the clone fails, show the owner git's message and stop.
@@ -23,6 +23,8 @@ Read `<playbook>/playbook/02-process.md`. It describes the sizes and steps 1 to 
 
 - Take one step at a time. Ask the owner short, plain questions; propose answers when you can, and let the owner decide.
 - Don't move to the next step until the owner has ticked that step's checklist.
+- In step 1, also ask who might use it later, and when.
+- In step 3, fill "Overall shape" before the parts: show the owner a decision table and write down the split triggers, and record the choice as a decision record. Recommend one program of clean modules unless a requirement needs something else.
 - Step 1 settles the size. A small tool skips the full steps and answers the five questions the process names for it.
 - Keep what is agreed in this conversation, or in notes outside the new project's folder. `playbook init` only fills an empty folder, so write nothing into it yet.
 - Step 5 picks the technology from what the project needs, and only then the checks for it. A profile is a ready-made set of checks; the ones this release has are the folders in `<playbook>/profiles/language/` and `<playbook>/profiles/product/`. Whether one exists never counts for or against an option, so don't bring it up while the owner is choosing. When no profile fits, don't stop: the project brings its own checks, as step 5 of the process says.

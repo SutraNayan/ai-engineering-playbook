@@ -14,7 +14,7 @@ Kinds:
   `publisher` record, which is the only thing checked for them.
 
 An answer has `tool`, `command` and `publisher`, plus an optional
-`threshold`, `schedule` ("every" by default, or "nightly") and `min_size`
+`threshold`, `schedule` ("every" by default, or "weekly") and `min_size`
 ("small" by default, or "full": the answer applies to full projects only, for
 a check that needs files only full projects get; refused on a question the
 profile must cover for small projects too). A gap has a non-empty `gap`
@@ -46,7 +46,7 @@ Two lists feed a project's CI and pre-commit files:
   Two profiles may list the same step; giving one action two different pins or
   inputs is an error when the profiles are stacked.
 - `precommit`: IDs of questions this profile answers with a tool and a
-  command, on the "every" schedule (a nightly check is too slow for every
+  command, on the "every" schedule (a weekly check is too slow for every
   commit); each becomes a pre-commit hook running that command. A base
   profile answers nothing, so it lists none (the kit's own hooks are built in).
 """
@@ -61,7 +61,7 @@ from playbook_tools.questions import Question
 
 type Direction = Literal["min", "max"]
 type Kind = Literal["base", "language", "product"]
-type Schedule = Literal["every", "nightly"]
+type Schedule = Literal["every", "weekly"]
 type Size = Literal["small", "full"]
 
 KINDS: tuple[str, ...] = get_args(Kind.__value__)
@@ -188,7 +188,7 @@ def _answer(profile: str, qid: str, raw: dict[str, object]) -> Answer:
     where = f"{profile} {qid}"
     schedule = raw.get("schedule", "every")
     if schedule not in SCHEDULES:
-        raise ValueError(f"{where}: unknown schedule {schedule!r}; use every or nightly")
+        raise ValueError(f"{where}: unknown schedule {schedule!r}; use every or weekly")
     return Answer(
         question_id=qid,
         tool=_str_or_none(raw, "tool"),
@@ -322,9 +322,9 @@ def _hook_and_ci_errors(profile: Profile) -> list[str]:
         or _blank(answer.command)
     ]
     errors += [
-        f"{profile.name} precommit {qid}: its check runs nightly, too slow for every commit"
+        f"{profile.name} precommit {qid}: its check runs weekly, too slow for every commit"
         for qid in profile.precommit
-        if (answer := profile.answers.get(qid)) is not None and answer.schedule == "nightly"
+        if (answer := profile.answers.get(qid)) is not None and answer.schedule == "weekly"
     ]
     for step in profile.ci_setup:
         errors += _ci_step_errors(profile.name, step)

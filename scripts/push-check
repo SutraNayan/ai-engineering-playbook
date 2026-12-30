@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Run the full check on what is about to be pushed. Works on macOS bash 3.2 and Linux.
+# The pre-push hook runs this before each `git push`; it takes no options.
+#
+# It exits 0 to let the push go and 1 to stop it, and says why. A commit that already passed
+# is not checked again, unless main has moved: scripts/check --base notes the commit it
+# passed, and the base, in .check-report/passed.
+#
+# pre-commit names what is being pushed (https://pre-commit.com/, "pre-push", checked
+# 2026-12-29): PRE_COMMIT_REMOTE_BRANCH, "the name of the remote branch to which we are
+# pushing (for example refs/heads/target-branch)"; PRE_COMMIT_TO_REF, "the local revision
+# that is being pushed to the remote"; and PRE_COMMIT_LOCAL_BRANCH, "the name of the local
+# branch that is being pushed to the remote (for example HEAD)". It leaves
+# PRE_COMMIT_TO_REF out when it takes the push for the whole tree: a first push, or a push
+# to an address instead of a remote's name (pre-commit 4.7.0, hook_impl.py).
+set -u
+
+# Git tells a hook which repo it runs for in variables such as GIT_DIR. The project's own
+# tests may use git in other repos, so those variables must not reach them.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
+
+cd "$(dirname "$0")/.." || exit 1
+
+MAIN="origin/main"
+
+stop() {
+  printf 'Push stopped: %s\n' "$1" >&2
+  exit 1
+}
+
+# commit_of REF: print the commit REF names; fail if this copy of the project lacks it.
+commit_of() {
+  git rev-parse --verify -q "$1^{commit}" 2>/dev/null
+}
+
+# edits_set_aside: succeed if pre-commit has set unstaged edits aside for this push. It does
+# that before it runs any hook, so git status cannot show them here. It saves them in its
+# cache folder as patch<time>-<its own process number>, and it is this script's parent
+# (pre-commit 4.7.0, staged_files_only.py, read 2026-12-29). If a later version names the
+# file differently, the check still runs on exactly the files being pushed.
+edits_set_aside() {
+  cache="${PRE_COMMIT_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/pre-commit}"
+  [ -n "$(find "$cache/" -maxdepth 1 -name "patch*-$PPID" -mmin -5 2>/dev/null)" ]
+}
+
+case "${PRE_COMMIT_REMOTE_BRANCH:-}" in
+  refs/tags/*) exit 0 ;;
+esac
+
+head=$(commit_of HEAD) || head=""
+# What is pushed must be what is open here. With none of the three set, this was run by hand.
+source="${PRE_COMMIT_TO_REF:-${PRE_COMMIT_LOCAL_BRANCH:-}}"
+if [ -n "$source" ] || [ -n "${PRE_COMMIT_REMOTE_BRANCH:-}" ]; then
+  pushed=""
+  if [ -n "$source" ]; then
+    pushed=$(commit_of "$source") || pushed=""
+  fi
+  if [ -z "$pushed" ] || [ "$pushed" != "$head" ]; then
+    stop "the branch being pushed is not the one open here. Switch to it, then push again."
+  fi
+fi
+
+if ! changes=$(git status --porcelain --untracked-files=normal) || [ -n "$changes" ] || edits_set_aside; then
+  stop "some changes are not committed, so the check would not match what is pushed. Commit them or set them aside (git stash -u), then push again."
+fi
+
+if main=$(commit_of "$MAIN"); then
+  passed=$(cat .check-report/passed 2>/dev/null) || passed=""
+  if [ "$passed" = "$(printf '%s\n%s' "$head" "$main")" ]; then
+    printf 'Already checked: this commit passed every check.\n'
+    exit 0
+  fi
+  scripts/check --base "$MAIN"
+else
+  scripts/check
+fi || stop "fix what failed above, commit, then push again."
+
+# The check takes minutes. What it read must still be what is pushed.
+if [ "$(commit_of HEAD)" != "$head" ] || ! changes=$(git status --porcelain --untracked-files=normal) || [ -n "$changes" ]; then
+  stop "something in this folder changed while the check ran, so it may not match what is pushed. Commit or set aside what changed, then push again."
+fi

@@ -17,6 +17,7 @@ SMALL = {
     "scripts/py",
     "docs/setup/README.md",
     "docs/QUALITY.md",
+    "docs/what-works.md",
     ".playbook-version",
 }
 GOOD = """

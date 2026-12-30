@@ -6,7 +6,7 @@
 # web app (two languages in one project); and a full TypeScript web app (one
 # language). Each gets a first commit, then runs its own scripts/setup --ci,
 # scripts/check --all and structure check. The samples are slow, so the ci workflow
-# skips them; this one runs them nightly, when a release tag (v1.2.0 and so on) is
+# skips them; this one runs them weekly, when a release tag (v1.2.0 and so on) is
 # pushed, and by hand from the Actions tab.
 #
 # Every action is pinned to a full commit, with its version in a comment. The
@@ -16,8 +16,8 @@ name: samples
 
 on:
   schedule:
-    # Every night at 03:17 UTC, a minute GitHub is less busy than the hour.
-    - cron: '17 3 * * *'
+    # Mondays at 03:17 UTC, a minute GitHub is less busy than the hour.
+    - cron: '17 3 * * 1'
   push:
     tags: ['v*']
   workflow_dispatch:

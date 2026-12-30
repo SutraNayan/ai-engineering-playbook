@@ -4,9 +4,11 @@
 # with __package__ turned into the package name made from the project's name.
 # Small projects get files/small: one package with one rules module, rules.py,
 # with no framework imports (small tools keep their rules in their own
-# module). Full projects
+# module), and one settings module, settings.py, the only place that reads
+# the environment (SE-7). Full projects
 # get files/full: the four layers core, actions, adapters and api, with
-# import-linter and mutmut set up for them.
+# import-linter and mutmut set up for them, the ports the core owns (core/ports), the
+# settings adapter (adapters/settings) and the folder for swap tests (tests/swap).
 #
 # Publisher records: ruff, pyright, pytest, pytest-cov, pip-audit and semgrep
 # were chosen for an earlier project, Maya. import-linter and mutmut are new. Every fact below was
@@ -32,14 +34,17 @@
 #   contract (source_modules, forbidden_modules) in its docs at tag v2.17
 #   (docs/get_started/configure.md, docs/contract_types/forbidden.md;
 #   https://import-linter.readthedocs.io/en/stable/); `lint-imports` from
-#   docs/get_started/run.md.
+#   docs/get_started/run.md. The CQ-8 and CQ-9 contracts, their custom types in
+#   server/boundaries.py and `lint-imports --contract ID` were confirmed on 2026-12-26;
+#   the sources are written next to them in pyproject.toml and boundaries.py.
 # - mutmut: [tool.mutmut] source_paths, only_mutate and
 #   pytest_add_cli_args_test_selection in its README at tag 3.10.0
 #   (https://mutmut.readthedocs.io/en/latest/); `mutmut export-cicd-stats` from
 #   `mutmut --help`; it writes mutants/mutmut-cicd-stats.json with killed and
 #   total counts (seen in a run).
 # - semgrep: scan --config, --error, --metrics, --quiet from
-#   `semgrep scan --help` (1.188.0).
+#   `semgrep scan --help` (1.188.0). The SE-7 rule's syntax is confirmed in a comment
+#   at the top of server/.semgrep/settings.yml (2026-12-26).
 # - pip-audit: --progress-spinner from `pip-audit --help` (2.10.1).
 # - uv: --directory and sync --locked from `uv --help` and `uv sync --help`;
 #   [dependency-groups] at https://docs.astral.sh/uv/concepts/projects/dependencies/
@@ -110,9 +115,11 @@ ci_setup = ["astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4
 precommit = ["CQ-1", "CQ-3"]
 
 # The config files its checks read: ruff, pyright, pytest, coverage, import-linter and
-# mutmut all take their settings from server/pyproject.toml (CQ-1 to CQ-6, RE-2, RE-3).
-# A change that edits one loosens or tightens a check, so it is a careful change.
-guard_rails = ["server/pyproject.toml"]
+# mutmut all take their settings from server/pyproject.toml (CQ-1 to CQ-9, RE-2, RE-3),
+# the CQ-8 and CQ-9 contract types are in server/boundaries.py (full projects only), and
+# the SE-7 rule is server/.semgrep/settings.yml. A change that edits one loosens or
+# tightens a check, so it is a careful change.
+guard_rails = ["server/pyproject.toml", "server/.semgrep/settings.yml", "server/boundaries.py"]
 
 [[files]]
 path = "files/small"
@@ -128,7 +135,7 @@ holds = "The Python service: its settings (pyproject.toml, uv.lock), its code an
 
 [[folder]]
 path = "server/__package__"
-holds = "The service's code: its rules in rules.py, with no framework imports"
+holds = "The service's code: its rules in rules.py, with no framework imports, and its settings in settings.py"
 max_size = "small"
 
 [[folder]]
@@ -192,8 +199,20 @@ publisher = "Astral Software Inc., MIT licence; github.com/astral-sh/ruff; on Py
 threshold = { value = 10, direction = "max", unit = "complexity per function" }
 
 [answers.CQ-6]
-tool = "import-linter"
-command = "uv run lint-imports"
+tool = "import-linter, core-inward contract"
+command = "uv run lint-imports --contract core-inward"
+workdir = "server"
+publisher = "David Seddon (author and main maintainer, 506 of the commits; 52 contributors), BSD 2-Clause licence; github.com/import-linter/import-linter; first commit and first PyPI release 2019-01-27, latest release 2.17 (2026-11-18), last commit 2026-12-01, about 41 million downloads last month (pypistats.org); new, not used in Maya; checked 2026-12-08"
+
+[answers.CQ-8]
+tool = "import-linter, front-doors contract"
+command = "uv run lint-imports --contract front-doors"
+workdir = "server"
+publisher = "David Seddon (author and main maintainer, 506 of the commits; 52 contributors), BSD 2-Clause licence; github.com/import-linter/import-linter; first commit and first PyPI release 2019-01-27, latest release 2.17 (2026-11-18), last commit 2026-12-01, about 41 million downloads last month (pypistats.org); new, not used in Maya; checked 2026-12-08"
+
+[answers.CQ-9]
+tool = "import-linter, outside-libraries contract"
+command = "uv run lint-imports --contract outside-libraries"
 workdir = "server"
 publisher = "David Seddon (author and main maintainer, 506 of the commits; 52 contributors), BSD 2-Clause licence; github.com/import-linter/import-linter; first commit and first PyPI release 2019-01-27, latest release 2.17 (2026-11-18), last commit 2026-12-01, about 41 million downloads last month (pypistats.org); new, not used in Maya; checked 2026-12-08"
 
@@ -208,15 +227,31 @@ threshold = { value = 80, direction = "min", unit = "% lines" }
 tool = "mutmut, on the core"
 command = "if grep -rqs --include='*.py' -E '^[[:space:]]*(async[[:space:]]+)?def ' __package__/core; then uv run mutmut run && uv run mutmut export-cicd-stats && uv run python -c 'import json; s = json.load(open(\"mutants/mutmut-cicd-stats.json\")); score = 100 * s[\"killed\"] / max(s[\"total\"], 1); print(f\"mutation score: {score:.0f}% of {s[\"total\"]} mutants killed; pass mark ${RE-3}%\"); raise SystemExit(score < ${RE-3})'; else echo 'RE-3 passes without a run: __package__/core has no functions yet, so mutmut has nothing to mutate (mutmut 3.10.0 stops with an error when it finds no mutants)'; fi"
 workdir = "server"
-schedule = "nightly"
+schedule = "weekly"
 publisher = "Anders Hovmöller (author and main maintainer, 418 of the commits; 84 contributors), BSD 3-Clause licence; github.com/boxed/mutmut; first commit 2016-11-10, on PyPI since 2016-12-01, latest release 3.10.0 (2026-12-02), last commit 2026-12-06, about 9.8 million downloads last month (pypistats.org); new, not used in Maya; checked 2026-12-08"
 threshold = { value = 60, direction = "min", unit = "% mutants killed" }
+
+# RE-6 runs the playbook's own checker, which pairs each adapter folder with its stand-in
+# (fake.py) and its swap tests (tests/swap/test_<name>.py). The paths are read from server/,
+# the folder the check runs in. The swap tests themselves run in RE-2 against the stand-ins;
+# the runs against the real adapters are marked contract_live (see server/pyproject.toml).
+[answers.RE-6]
+tool = "playbook_check.py swap-tests"
+command = "../scripts/py ../scripts/playbook_check.py swap-tests --adapters __package__/adapters --tests tests/swap --kind python"
+workdir = "server"
+publisher = "The engineering playbook's own checker, scripts/playbook_check.py, copied into every project; standard library only, no outside package; checked 2026-12-26"
 
 [answers.SE-2]
 tool = "semgrep, Python rules (p/python)"
 command = "uvx semgrep@1.188.0 scan --config p/python --error --metrics=off --quiet __package__"
 workdir = "server"
 publisher = "Semgrep Inc., LGPL-2.1 licence; github.com/semgrep/semgrep; on PyPI since 2020-05-06, latest release 1.188.0 (2026-12-02), about 24 million downloads last month (pypistats.org); the p/python rules come from Semgrep's registry at semgrep.dev; used in Maya; checked 2026-12-08"
+
+[answers.SE-7]
+tool = "semgrep, settings rule (.semgrep/settings.yml)"
+command = "uvx semgrep@1.188.0 scan --config .semgrep/settings.yml --error --metrics=off --quiet __package__"
+workdir = "server"
+publisher = "Semgrep Inc., LGPL-2.1 licence; github.com/semgrep/semgrep; on PyPI since 2020-05-06, latest release 1.188.0 (2026-12-02), about 24 million downloads last month (pypistats.org); its one rule is the project's own .semgrep/settings.yml, so no rules are downloaded; used in Maya; checked 2026-12-08"
 
 [answers.SE-3]
 tool = "pip-audit"

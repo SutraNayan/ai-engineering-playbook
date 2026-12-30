@@ -1,0 +1,31 @@
+# Settings are read in one place (SE-7): only the settings adapter, src/adapters/settings/,
+# reads environment variables. Every other module takes plain values from the Settings
+# object that loadSettings returns.
+#
+# The rule matches code, not comments or strings, and also a read through a type
+# assertion, such as (import.meta as X).env. Only src/ is scanned, so tests may read the
+# environment. A read that renames on the way, such as const { env: e } = process, is not
+# caught.
+# Confirmed on 2026-12-27 against https://docs.semgrep.dev/writing-rules/rule-syntax (the
+# required keys id, message, severity, languages and one pattern operator; pattern-either;
+# paths.exclude, whose globs follow gitignore's rules for anchoring and **) and
+# https://docs.semgrep.dev/writing-rules/pattern-syntax (a pattern is code in the target
+# language), and with semgrep 1.188.0: `semgrep scan --validate` accepts the file, and a
+# scan found process.env, process.env["KEY"], import.meta.env, import.meta.env.VITE_KEY
+# and the read through a type assertion, and nothing in comments, strings or the settings
+# adapter. Paths are read from the git repo's root (web/src/...), and a glob with a slash
+# in the middle is anchored there in 1.188.0, so the exclude starts with **/. It names src/,
+# so an adapters/settings/ folder deeper inside it is still checked (tried on 2026-12-30).
+rules:
+  - id: settings-read-in-one-place
+    languages: [typescript]
+    severity: HIGH
+    message: >-
+      SE-7: this code reads an environment variable outside the settings adapter →
+      read it in src/adapters/settings (loadSettings) and pass the value in from Settings
+    pattern-either:
+      - pattern: process.env
+      - pattern: import.meta.env
+    paths:
+      exclude:
+        - "**/src/adapters/settings/"

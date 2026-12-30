@@ -33,3 +33,6 @@ Option 1.
 
 ## Revisit if
 Two projects use the same technology and each keeps its own checks: then make them a profile.
+
+## Updates
+**2026-12-30, Claude's call, release 1.3.0:** this release adds a list of approved features and a check that their tests exist (RE-7, [ADR-0018](ADR-0018-local-first-and-protect-what-works.md)). The checker reads tests in Python, TypeScript and JavaScript only. In another language it can't protect an approved feature until it learns that language, so that is work for the project's first slice, not a point against the technology.

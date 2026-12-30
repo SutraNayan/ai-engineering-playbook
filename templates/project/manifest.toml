@@ -18,7 +18,7 @@ applies_when = "always"
 
 [[place]]
 path = ".claude/settings.json"
-holds = "Claude Code project settings: the skills it may use without asking"
+holds = "Claude Code project settings: the skills it may use without asking, and the start-up step for cloud sessions"
 min_size = "small"
 applies_when = "always"
 
@@ -113,8 +113,20 @@ min_size = "small"
 applies_when = "always"
 
 [[place]]
+path = "scripts/push-check"
+holds = "Runs the full check before a push, and stops the push if a check fails"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
+path = "scripts/cloud-start"
+holds = "Switches the automatic checks on when a Claude Code cloud session starts"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
 path = ".github/workflows/ci.yml"
-holds = "CI: runs scripts/setup and scripts/check, the slow checks nightly, and opens an issue when main breaks"
+holds = "CI: runs scripts/setup and scripts/check, the slow checks weekly, and opens an issue when main breaks"
 min_size = "small"
 applies_when = "always"
 
@@ -132,7 +144,7 @@ applies_when = "always"
 
 [[place]]
 path = ".pre-commit-config.yaml"
-holds = "The checks that run before each commit and on each commit message"
+holds = "The checks that run before each commit, on each commit message and before each push"
 min_size = "small"
 applies_when = "always"
 

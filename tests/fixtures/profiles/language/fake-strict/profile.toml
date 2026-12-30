@@ -43,7 +43,7 @@ threshold = { value = 90, direction = "min", unit = "% lines" }
 tool = "fake-RE-3"
 command = "false"
 publisher = "Example Org; example.org/tool; checked 2026-12-07"
-schedule = "nightly"
+schedule = "weekly"
 
 [answers.SE-2]
 tool = "fake-SE-2"
@@ -59,3 +59,15 @@ publisher = "Example Org; example.org/tool; checked 2026-12-07"
 tool = "fake-PE-1"
 command = "false"
 publisher = "Example Org; example.org/tool; checked 2026-12-07"
+
+[answers.CQ-8]
+gap = "not in this fixture"
+
+[answers.CQ-9]
+gap = "not in this fixture"
+
+[answers.RE-6]
+gap = "not in this fixture"
+
+[answers.SE-7]
+gap = "not in this fixture"
