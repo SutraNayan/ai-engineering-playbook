@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.3.1 - 2026-12-30
+
+Easier first steps. The rules and the checks are the same as in 1.3.0.
+
+- The "Next steps" that `playbook init` prints are eight short lines now. The details moved to the matching steps in `docs/setup/README.md`.
+- They used to say that the first check should pass. It fails on purpose until the owner has confirmed what is risky, and the steps now put that first.
+- The README has a one-line install for Claude Code (2.1.292 or later). It no longer locks the plugin to one version.
+- One install covers Codex, Gemini CLI, Antigravity and GitHub Copilot, which share a skills folder. `docs/setup/ai-tools.md` has it, and says how to update each tool.
+- The setup guide helps people who have never used Git on their computer.
+- `docs/known-limits.md` says what has been tried on a Mac and in Claude Code, and what has not.
+- EN-1 now says "every push of a branch": pushing a tag runs no check.
+
+To upgrade a project made with 1.3.0: copy `.agents/skills/` and `scripts/playbook_check.py` from a new 1.3.1 project, and write `1.3.1` in `.playbook-version`. In `docs/QUALITY.md`, add "of a branch" to the end of EN-1's question, and leave your own notes as they are. If the project is not set up yet, also copy the "Next steps" part of `docs/setup/README.md`. Nothing else has to change.
+
 ## 1.3.0 - 2026-12-30
 
 Swappable parts, local checks first, and protect what works. A full project chooses its overall shape on purpose and keeps every outside library, database and service behind its own adapter. Problems are caught on your computer before they reach GitHub. AI agents are told what is approved and must keep working. The decisions are in `docs/adr/ADR-0017-architecture-shape-and-swappable-parts.md` and `docs/adr/ADR-0018-local-first-and-protect-what-works.md`. There is no 1.2.0 here: its changes are part of this release.

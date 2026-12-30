@@ -308,7 +308,7 @@ document = "docs/operations.md"
 [[question]]
 id = "EN-1"
 group = "enforcement"
-text = "Checks run before every commit and every push"
+text = "Checks run before every commit and every push of a branch"
 min_size = "small"
 applies_when = "always"
 answered_by = "kit"

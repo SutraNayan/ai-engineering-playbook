@@ -6,16 +6,23 @@ Whenever an AI tool installs or sets up anything, it updates this guide in the s
 
 ## Next steps
 
-Right after the project folder is made:
+Do these in order, in a terminal in the new project folder. `docs/setup/README.md` has the details, and help for your first time with Git.
 
-1. Open a terminal in the project folder. If it is not a git repo yet, run `git init -b main`.
-2. Run `scripts/doctor`. It lists the tools this computer has (Claude Code, Codex, Gemini CLI, `gh`, `uv`, Node.js and `gitleaks`), their versions, and whether each AI tool and `gh` is signed in. Install anything the project needs that it shows as missing; `gitleaks` is always needed.
-3. Run `scripts/setup`. It runs the setup commands the profiles add, then tries to switch on branch protection for `main` on GitHub. If there is no GitHub remote yet, `gh` is missing or not signed in, or the repo is private on the free plan, it says so and still finishes. When GitHub answers, it notes the outcome under "Notes from setup" in `docs/QUALITY.md`.
-4. Run `scripts/check`. It prints PASS, FAIL or SKIP for each check, writes `.check-report/latest.md`, and should end with "All checks passed". Until the first commit, the commit message check shows SKIP.
-5. Check that step 3 switched on the checks in `.pre-commit-config.yaml`, which run before each commit, on each commit message and before each push: `scripts/setup` printed `pre-commit installed at .git/hooks/pre-commit` (step 5 below says more).
-6. Commit what the first setup made or changed: the lock files the profiles write (such as `server/uv.lock` or `web/package-lock.json`) and any note in `docs/QUALITY.md`. Until the lock files are committed, CI picks fresh package versions on every run.
-7. Make the repo on GitHub, add it as `origin`, and push `main` once with `git push --no-verify -u origin main`. This first push makes `main` on GitHub. It is the only push to `main`: the pre-push hook refuses every other one, and `--no-verify` is how a person skips it this once. Then run `scripts/setup` again, so it can switch on branch protection. After this, every change goes through a branch and a pull request.
+1. If the folder is not a git repo yet, run `git init -b main`.
+2. Run `scripts/doctor`. It lists the tools on this computer. Install the ones the project needs; `gitleaks` is always needed.
+3. Run `scripts/setup`. It installs what the project needs and switches the automatic checks on.
+4. Agree with the owner what is risky in this project. Fill in `[lanes]` in `.playbook/map.toml`, with today's date, in quotes, as year-month-day: `confirmed_by_owner = "YYYY-MM-DD"`.
+5. Run `scripts/check`. It must end with "All checks passed". Until step 4 is done, it fails on purpose.
+6. Save it all, lock files too: `git add -A`, then `git commit -m "feat: start the project" -m "Built-with: human"` (or the AI tool's name).
+7. Make the repo on GitHub, add it as `origin`, and run `git push --no-verify -u origin main`, this once only. Then run `scripts/setup` again.
 8. Open the folder in your AI tool, ask it to follow `AGENTS.md`, and $first_step.
+
+## Your first time with Git on this computer
+
+You need this for steps 6 and 7 above.
+
+- Tell Git who you are, once: `git config --global user.name "Your Name"`, then `git config --global user.email "you@example.com"`. GitHub has a private address you can use here, under **Settings**, **Emails**.
+- On GitHub, make the repo empty: no README, no licence, no `.gitignore`. Then connect it: `git remote add origin <the repo's address>`.
 
 ## What CI proves and what stays manual
 
@@ -24,7 +31,7 @@ Right after the project folder is made:
 
 ## How a change reaches `main`
 
-Nothing goes straight onto `main`. This works on GitHub's free plan:
+Nothing goes straight onto `main`, except the very first push, which makes `main` on GitHub. `--no-verify` is how a person skips the hook that refuses a push to `main`, that once only. This works on GitHub's free plan:
 
 1. **Before each commit**, on your computer, the pre-commit hooks look for secrets in what you are committing, run the quick checks the profiles mark for it, and check the commit message. **Before each push**, a hook refuses a push to `main`, and runs the full check before a push of any other branch. If the check fails, or something is not committed, the push stops and says what to do. They are switched on by step 5 below. A hook catches mistakes; a person can still skip it on purpose with `--no-verify`, and AI agents never do.
 2. **On each pull request**, CI runs the `check` job. Its result shows on the pull request. Open one only when the work is ready: the full check has passed and, for a normal or careful change, an AI that did not build it has reviewed it on your computer.
@@ -85,14 +92,17 @@ The profiles add these setup commands, which `scripts/setup` runs for you, in th
 
 $profile_setup
 
-After them, `scripts/setup` asks GitHub to protect `main`, so a change can merge only when the CI job named `check` has passed. This needs the `origin` remote on GitHub and `gh` signed in. On a private repo GitHub answers that it needs GitHub Pro; `scripts/setup` then prints "Branch protection needs GitHub Pro on private repos; skipped.", notes that branch protection is not available under "Notes from setup" in `docs/QUALITY.md` (EN-6), and still finishes. When GitHub switches it on, setup notes that instead. Commit the note. Any other answer from GitHub is printed in full, nothing is noted, and setup still finishes.
+After them, `scripts/setup` asks GitHub to protect `main`, so a change can merge only when the CI job named `check` has passed. This needs the `origin` remote on GitHub and `gh` signed in. On a private repo GitHub answers that it needs GitHub Pro; `scripts/setup` then prints "Branch protection needs GitHub Pro on private repos; skipped.", notes that branch protection is not available under "Notes from setup" in `docs/QUALITY.md` (EN-6), and still finishes. When GitHub switches it on, setup notes that instead. Commit the note, on a branch once `main` is on GitHub. If there is no GitHub remote yet, or `gh` is missing or not signed in, it says so and still finishes; run it again once the repo is on GitHub. Any other answer from GitHub is printed in full, nothing is noted, and setup still finishes.
+
+Commit the lock files the first setup writes (such as `server/uv.lock` or `web/package-lock.json`). Until they are committed, CI picks fresh package versions on every run.
 
 ### Step 4: Run every check
 
 - **Who:** either.
 - **Why:** it proves the project works on this computer.
 - **Command:** `scripts/check`. Add `--all` to also run the slow checks that CI runs weekly, and `--record` to copy the results into `docs/QUALITY.md`.
-- **Check it worked:** it ends with "All checks passed".
+- **Check it worked:** it ends with "All checks passed". Until the first commit, the commit message check shows SKIP.
+- **On a new project:** "FAIL CQ-5 structure" is expected until the owner has confirmed the careful list in `.playbook/map.toml`.
 - **If it fails:** each failed check prints FAIL, its question ID and the end of its output; the full output is in `.check-report/`. Ask your AI tool to fix it, or look the ID up in `docs/QUALITY.md` to see what that check is for.
 
 ### Step 5: Switch on the checks before each commit and push

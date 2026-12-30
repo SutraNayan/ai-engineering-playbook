@@ -42,7 +42,7 @@ The important part is the middle: **a script picks the lane, not the AI.** An ag
 - **A start command** that creates a new project with its checks, automatic tests and AI instructions already in place
 - **An audit command** that compares an existing project with the playbook and writes a catch-up plan
 - **Parts you can swap:** each outside library or service sits behind its own adapter, and the checks fail when it doesn't
-- **A full check before every push**, so problems are caught on your computer first
+- **A full check before you push a branch**, so problems are caught on your computer first
 - **A "what works" list** of approved features: a change that alters or removes one of their tests always gets a careful review
 - **[Nineteen decision records](docs/adr/README.md)** with the options, the choice and the reason
 
@@ -53,7 +53,7 @@ You need a Mac or Linux, [uv](https://docs.astral.sh/uv/getting-started/installa
 First, get the playbook:
 
 ```sh
-git clone --branch v1.3.0 https://github.com/SutraNayan/ai-engineering-playbook.git
+git clone --branch v1.3.1 https://github.com/SutraNayan/ai-engineering-playbook.git
 ```
 
 **Audit a project you already have.** This only reads it and changes nothing:
@@ -72,7 +72,13 @@ Pick your technology from what the project needs. If there's no ready-made profi
 
 The new project's `docs/setup/README.md` walks you through the rest. Its first check stops until you confirm what counts as careful in `.playbook/map.toml`. That's on purpose, because it's the one thing the playbook can't decide for you.
 
-To run these from inside your AI tool, see [Connect your AI tools](docs/setup/ai-tools.md).
+**Or do it from inside your AI tool.** For Claude Code (2.1.292 or later), run this once in a terminal, then type `/playbook:start-a-project` in Claude Code:
+
+```sh
+claude plugin install playbook --marketplace SutraNayan/ai-engineering-playbook
+```
+
+One more line covers Codex, Gemini CLI and others that share a skills folder: see [Connect your AI tools](docs/setup/ai-tools.md).
 
 ## How it's checked
 
@@ -80,7 +86,7 @@ To run these from inside your AI tool, see [Connect your AI tools](docs/setup/ai
 - It has more than 1,200 automatic tests, which cover 98% of the command's code.
 - Three sample projects are built from the templates, and each one has to pass its own checks.
 
-**It's still young.** Version 1.3.0 is from December 2026, and some parts haven't been proven in daily use. I keep an honest list in [What hasn't been proven yet](docs/known-limits.md).
+**It's still young.** Version 1.3.1 is from December 2026, and some parts haven't been proven in daily use. I keep an honest list in [What hasn't been proven yet](docs/known-limits.md).
 
 ## My role, and how AI helped
 
