@@ -3,7 +3,7 @@
 - **Date:** 2026-12-30
 - **Lane:** careful. The lane check answered "Careful: touches guard rails (.agents/skills/audit-a-project/SKILL.md), new package (pyproject.toml). Changes tests that already existed: tests/test_playbook_docs.py." The "new package" part is this release's version number; no package is added. The changed tests follow the install commands, which moved.
 - **Asked:** 2026-12-30, in chat
-- **Merged:** (empty until the owner says merge)
+- **Merged:** as pull request #7, after the owner's words below
 - **Built with:** claude
 - **Branch:** `claude/update-command`
 
@@ -52,3 +52,5 @@ Not yet.
 - [x] `AGENTS.md`: the script is this repo's own, not part of the project kit
 
 ## Owner said "merge"
+
+2026-12-31: "Yes, do that.", to the question whether to merge pull request #7 (version 1.4.0) into this repo once the last checks pass.
