@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.0 - 2026-12-30
+
+One short command, `update-playbook`, sets up your AI tools and updates them.
+
+- `scripts/update-playbook` installs the playbook in Claude Code and in the skills folder that Codex, Gemini CLI, Antigravity and GitHub Copilot share. It then puts itself in `~/.local/bin`, so later you only type `update-playbook`.
+- `update-playbook --remove` takes it all away again.
+- It leaves a skill, command or link of your own with the same name alone, changes nothing when the download fails, and says so when Claude Code's plugin is locked to one version or comes from somewhere else.
+- The README is written for someone new: which checks a project needs and why, with a diagram, then install, use, update and remove. It names no version, so it can't go out of date. The commands for a terminal without an AI tool are in `docs/setup/ai-tools.md` now.
+- An old audit example, made with 1.1.0, is gone.
+
+If you installed the playbook in your AI tools before: follow [Install](README.md#install) once. It takes over what is there.
+
+To upgrade a project made with 1.3.1: copy `.agents/skills/` and `scripts/playbook_check.py` from a new 1.4.0 project, and write `1.4.0` in `.playbook-version`. Only the version number changed in them, so there is no hurry.
+
 ## 1.3.1 - 2026-12-30
 
 Easier first steps. The rules and the checks are the same as in 1.3.0.

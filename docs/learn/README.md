@@ -32,7 +32,3 @@ How much of this a project needs depends on its size: a spike, a small tool or a
 ## Which skill for which task
 
 [The skills map](../../playbook/05-skills-map.md) lists, by kind of task, what to use in Claude Code, Codex, Gemini CLI and Antigravity. A cell that says "none found yet" is honest: nobody has checked one yet.
-
-## Decisions
-
-Every decision, with its reason, what lost and who decided, is in [the decision records](../adr/README.md).

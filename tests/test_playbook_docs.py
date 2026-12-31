@@ -1,5 +1,6 @@
 """Tests for the playbook documents."""
 
+import os
 import re
 from pathlib import Path
 
@@ -43,14 +44,46 @@ def test_skills_map_has_all_four_tools() -> None:
         assert f"| {kind} |" in text
 
 
-def test_readme_start_command_names_real_profiles() -> None:
-    """The by-hand `playbook init` in README.md must name profiles that exist."""
-    text = (ROOT / "README.md").read_text(encoding="utf-8")
+def test_start_command_by_hand_names_real_profiles() -> None:
+    """The by-hand `playbook init` in the setup guide must name profiles that exist."""
+    text = (ROOT / "docs" / "setup" / "ai-tools.md").read_text(encoding="utf-8")
     commands = [line for line in text.splitlines() if " playbook init " in line]
     assert commands
     for line in commands:
         for kind, name in re.findall(r"--(language|product) (\S+)", line):
             assert (ROOT / "profiles" / kind / name / "profile.toml").is_file(), (kind, name)
+
+
+def test_readme_names_the_tools_the_profiles_use() -> None:
+    """Its table of checks promises tools by name, so each must be in that profile."""
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    table = text.partition("## Which checks, and why\n")[2].partition("\n## ")[0]
+    rows = [line.strip("| ").split(" | ") for line in table.splitlines() if line.startswith("|")]
+    common = (ROOT / "profiles" / "base" / "common" / "README.md").read_text(encoding="utf-8")
+    python = common + (ROOT / "profiles/language/python-service/README.md").read_text("utf-8")
+    web = common + (ROOT / "profiles/language/typescript-web/README.md").read_text("utf-8")
+    web += (ROOT / "profiles/product/web-app/README.md").read_text("utf-8")
+    assert len(rows) == 13
+    for *_, for_python, for_web in rows[2:]:
+        for tools, profile in ((for_python, python), (for_web, web)):
+            for tool in tools.split(", "):
+                assert tool == "–" or tool in profile, tool
+
+
+def test_readme_cannot_go_out_of_date() -> None:
+    """No version numbers, every link in the repo leads somewhere, and the parts a new
+    person needs are there, in order."""
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert not re.search(r"\d+\.\d+", text)
+    headings = re.findall(r"^## (.+)$", text, re.MULTILINE)
+    order = [headings.index(name) for name in ("Install", "Use", "Update", "Remove")]
+    assert order == sorted(order)
+    anchors = [re.sub(r"[^a-z -]", "", name.lower()).replace(" ", "-") for name in headings]
+    for link in re.findall(r"\]\(([^)]+)\)", text):
+        if link.startswith("#"):
+            assert link[1:] in anchors, link
+        elif not link.startswith("https://"):
+            assert (ROOT / link).exists(), link
 
 
 CHECKLIST = ROOT / "playbook" / "review-checklist.md"
@@ -521,16 +554,17 @@ def test_the_rules_name_no_front_end_framework() -> None:
 # --- What a newcomer reads first ---
 
 
-def test_install_commands_name_this_release_and_lock_nothing() -> None:
-    version = (ROOT / "VERSION").read_text(encoding="utf-8").strip().removesuffix("-dev")
+def test_install_commands_lock_nothing() -> None:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     guide = (ROOT / "docs" / "setup" / "ai-tools.md").read_text(encoding="utf-8")
-    assert set(re.findall(r"--branch v(\d+\.\d+\.\d+)", readme)) == {version}
     # A tag after the repo's name keeps the plugin on that version for good.
     line = "claude plugin install playbook --marketplace SutraNayan/ai-engineering-playbook\n"
+    assert line in guide
     for text in (readme, guide):
-        assert line in text
         assert "ai-engineering-playbook#v" not in text
+        assert ".git playbook-setup\n" in text
+        assert "playbook-setup/scripts/update-playbook\n" in text
+    assert os.access(ROOT / "scripts" / "update-playbook", os.X_OK)
 
 
 def test_the_shared_install_copies_skills_that_exist() -> None:
