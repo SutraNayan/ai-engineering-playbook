@@ -76,7 +76,8 @@ copy_skills() {
 }
 
 # market_source: say where Claude Code gets the playbook from: "none", "ours", "locked" (ours,
-# at one version), "unknown" (Claude Code gave no answer), or the other place it names.
+# at one version), "unknown" (Claude Code gave no answer this script can read), or the other
+# place it names.
 market_source() {
   local list source
   if ! list=$(claude plugin marketplace list </dev/null 2>/dev/null); then
@@ -84,7 +85,10 @@ market_source() {
     return
   fi
   source=$(printf '%s\n' "$list" |
-    awk -v name="$MARKET" '$NF == name { found = 1; next } found && /Source:/ { sub(/.*Source: */, ""); print; exit }')
+    awk -v name="$MARKET" '
+      $NF == name { found = 1; next }
+      found && /Source:/ { sub(/.*Source: */, ""); print; told = 1; exit }
+      END { if (found && !told) print "unknown" }')
   case "$source" in
     "") printf 'none' ;;
     "GitHub ($NAME)" | "Git ($REPO)") printf 'ours' ;;
@@ -94,9 +98,12 @@ market_source() {
 }
 
 # plugin_version: print the version of the plugin installed for this person, or nothing. One
-# that belongs to a single project (scope: project) does not count.
+# that belongs to a single project (scope: project) does not count. It fails when Claude Code
+# gives no list: that is not the same as "not installed".
 plugin_version() {
-  claude plugin list </dev/null 2>/dev/null |
+  local list
+  list=$(claude plugin list </dev/null 2>/dev/null) || return 1
+  printf '%s\n' "$list" |
     awk -v name="$PLUGIN" '
       /@/ { found = ($NF == name) }
       found && /Version:/ { version = $NF }
@@ -104,7 +111,7 @@ plugin_version() {
 }
 
 update_claude() {
-  local version="$1" have source log="$tmp/claude.log"
+  local version="$1" have source installed log="$tmp/claude.log"
   if ! command -v claude >/dev/null 2>&1; then
     printf -- '--  Claude Code is not installed: skipped\n'
     return
@@ -126,11 +133,15 @@ update_claude() {
       return
       ;;
   esac
+  if ! installed=$(plugin_version); then
+    problem "Claude Code did not list its plugins, so it was left alone. Try: claude plugin list"
+    return
+  fi
   {
     [ "$source" = ours ] || claude plugin marketplace add "$NAME"
     claude plugin marketplace update "$MARKET"
     # Installing again would switch on a plugin that the person switched off.
-    if [ -n "$(plugin_version)" ]; then
+    if [ -n "$installed" ]; then
       claude plugin update --scope user "$PLUGIN"
     else
       claude plugin install --scope user "$PLUGIN"
@@ -145,17 +156,17 @@ update_claude() {
   fi
 }
 
-# shell_file: print the settings file of this person's shell.
+# shell_file: print the settings file of this person's shell, or nothing for one not known here.
 shell_file() {
   case "${SHELL:-}" in
     */zsh) printf '~/.zshrc' ;;
     */bash) if [ "$(uname)" = Darwin ]; then printf '~/.bash_profile'; else printf '~/.bashrc'; fi ;;
-    *) printf '~/.profile' ;;
+    */sh | */dash | */ksh) printf '~/.profile' ;;
   esac
 }
 
 add_command() {
-  local folder="$HOME/.local/bin"
+  local folder="$HOME/.local/bin" file line=""
   # Here the folder itself may be a link: many people keep their commands elsewhere.
   if ! ours "$folder/update-playbook" "$COMMAND_MARK"; then
     problem "$folder/update-playbook is not from the playbook, or is a link, so it was left alone."
@@ -169,10 +180,17 @@ add_command() {
     *":$folder:"*) ok "Next time, run: update-playbook" ;;
     *)
       ok "Next time, run: ~/.local/bin/update-playbook"
-      printf '    For the short form, update-playbook, paste this once and open a new terminal:\n'
-      # It starts on a new line of its own, whatever the file ends with.
       # shellcheck disable=SC2016
-      printf '    %s >> %s\n' 'printf '\''\n%s\n'\'' '\''export PATH="$HOME/.local/bin:$PATH"'\''' "$(shell_file)"
+      case "${SHELL:-}" in
+        */fish) line='fish_add_path "$HOME/.local/bin"' ;;
+        *)
+          file=$(shell_file)
+          # It starts on a new line of its own, whatever the file ends with.
+          [ -z "$file" ] || line='printf '\''\n%s\n'\'' '\''export PATH="$HOME/.local/bin:$PATH"'\'' >> '"$file"
+          ;;
+      esac
+      [ -z "$line" ] ||
+        printf '    For the short form, update-playbook, paste this once and open a new terminal:\n    %s\n' "$line"
       ;;
   esac
 }

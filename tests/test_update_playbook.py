@@ -38,6 +38,7 @@ case "$*" in
     [ ! -e stuck ] || exit 1
     rm -f source copy plugin off ;;
   "plugin list")
+    [ ! -e nolist ] || exit 1
     echo "Installed plugins:"
     show() { printf '\\n  > %s\\n    Version: %s\\n    Scope: %s\\n' "$1" "$2" "$3"; }
     show other@somewhere 9.9.9 user
@@ -281,6 +282,27 @@ def test_a_skill_or_command_of_your_own_is_left_alone(computer: Computer) -> Non
         assert f"--  {path} is not from the playbook" in out
 
 
+def test_when_claude_code_words_the_source_differently_it_says_so(computer: Computer) -> None:
+    """A later Claude Code may. The plugin must not be passed over in silence."""
+    computer.run()
+    claude = Path(computer.env["PATH"].split(":")[0]) / "claude"
+    claude.write_text(claude.read_text(encoding="utf-8").replace("Source:", "Origin:"), "utf-8")
+    for arguments in ((), ("--remove",)):
+        code, _, err = computer.run(SCRIPT, *arguments)
+        assert code == 1
+        assert "Claude Code did not say which plugins it has" in err
+
+
+def test_no_list_of_plugins_is_not_the_same_as_no_plugin(computer: Computer) -> None:
+    """Installing then would switch on a plugin that was switched off."""
+    computer.run()
+    computer.claude(off="", nolist="")
+    code, _, err = computer.run()
+    assert code == 1
+    assert "Claude Code did not list its plugins, so it was left alone" in err
+    assert (computer.state / "off").exists()
+
+
 @pytest.mark.parametrize("what", ["folder", "file", "command"])
 def test_a_link_is_never_written_through_or_removed(computer: Computer, what: str) -> None:
     """The file behind it can be a working copy of the playbook, with changes in it."""
@@ -406,6 +428,13 @@ def test_the_line_names_the_file_of_the_persons_shell(
 ) -> None:
     computer.env["SHELL"] = shell
     assert computer.run()[1].split(">> ")[-1].strip() in files
+
+
+def test_other_shells_get_no_line_that_would_not_work(computer: Computer) -> None:
+    computer.env["SHELL"] = "/usr/bin/fish"
+    assert computer.run()[1].endswith('\n    fish_add_path "$HOME/.local/bin"\n')
+    computer.env["SHELL"] = "/usr/bin/nu"
+    assert computer.run()[1].endswith("OK  Next time, run: ~/.local/bin/update-playbook\n")
 
 
 def test_it_explains_itself_and_refuses_what_it_does_not_know(computer: Computer) -> None:

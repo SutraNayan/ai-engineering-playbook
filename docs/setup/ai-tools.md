@@ -79,7 +79,7 @@ If no ready-made checks fit your technology, leave `--language` out: the project
 
 ## Without the script
 
-These do the same by hand, for one kind of tool:
+These do the same by hand, for one kind of tool. You don't get the short command this way, so update and remove by hand too, or run the script once: it takes over what is there.
 
 - **Claude Code** (2.1.292 or later):
 
@@ -87,11 +87,15 @@ These do the same by hand, for one kind of tool:
   claude plugin install playbook --marketplace SutraNayan/ai-engineering-playbook
   ```
 
+  To update: `claude plugin marketplace update engineering-playbook`, then `claude plugin update playbook@engineering-playbook`. To remove: `claude plugin marketplace remove engineering-playbook`.
+
 - **The shared folder,** for the other tools. It replaces older copies of the two skills:
 
   ```sh
   tmp="$(mktemp -d)" && git clone --quiet --depth 1 https://github.com/SutraNayan/ai-engineering-playbook.git "$tmp" && mkdir -p ~/.agents/skills && cp -R "$tmp/skills/start-a-project" "$tmp/skills/audit-a-project" ~/.agents/skills/
   ```
+
+  To update, run it again. To remove, delete the folders `start-a-project` and `audit-a-project` in `~/.agents/skills`.
 
 ## Gemini CLI sign-in
 

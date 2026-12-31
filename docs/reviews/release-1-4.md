@@ -27,9 +27,9 @@ Choices made while building, for the owner to change:
 
 All run on 2026-12-30.
 
-- `scripts/check --base origin/main`: passed (1,299 tests, none skipped). It runs again before every push.
-- The 25 slow sample tests: passed on `ae4d942`, the same files as here except this record. A run before it failed in 10 tests, because the cloud computer's list of trusted certificates had become incomplete and semgrep could not download its rules. With a complete list they passed.
-- 26 deliberate breakages of the script were each caught by its tests.
+- `scripts/check --base origin/main`: passed before every push, with no test skipped.
+- The 25 slow sample tests: passed on `ae4d942`. Nothing that a project gets has changed since. A run before it failed in 10 tests, because the cloud computer's list of trusted certificates had become incomplete and semgrep could not download its rules. With a complete list they passed.
+- 31 deliberate breakages of the script were each caught by its tests.
 - With the real Claude Code 2.1.358 on Linux, in empty home folders, with GitHub replaced by a local copy: a new install, 1.3.1 to 1.4.0, a second run, a locked plugin, its unlock, and a removal.
 
 ## Reviewers
@@ -37,7 +37,7 @@ All run on 2026-12-30.
 | Reviewer | Company | Ran? | Findings | What was done about them |
 |---|---|---|---|---|
 | Claude | Anthropic | Yes, a fresh Claude that did not write this change ran the script in many odd situations | Four important: people with an older copy could not follow the install, removing by hand could delete a skill of their own, a link was written through, and a plugin from elsewhere counted as ours. Six minor. Nine of 17 deliberate breakages were not caught by the tests | All fixed, except that changes a person makes to an installed skill are still replaced: the guide says so now. A second look found three more important ones, all fixed: the full address of the repo was not recognised, a plugin of one project got in the way, and the README did not say what a project needs. Of four minor ones, three are fixed. A `~/.agents/skills` folder that is itself a link is still followed. A third look found the script ready and the README promising too much in five places, now reworded. A plugin added by its SSH address is reported as somebody else's |
-| CodeRabbit | CodeRabbit | Not yet: there is no pull request | | |
+| CodeRabbit | CodeRabbit | Yes, on pull request #7 | Five minor: a changed wording or a missing list in Claude Code was passed over, the line for the fish shell would not work, the guide had no update or removal by hand, and the tests' Git was said to read the person's settings | Four fixed. The fifth was already covered: `tests/conftest.py` keeps those settings out |
 | Codex | OpenAI | No: it was not asked to review this change | | |
 | Gemini | Google | No: it runs when the owner asks | | |
 
