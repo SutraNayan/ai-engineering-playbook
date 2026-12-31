@@ -59,7 +59,7 @@ update-playbook
 update-playbook --remove
 ```
 
-This removes the two skills, the plugin and the command, and nothing of your own. If you pasted a line for the short command, it stays in your shell's settings file and does no harm.
+This removes the two skills, your copy of the plugin and the command, and nothing of your own. If a project has the plugin too, it stays there. If you pasted a line for the short command, it stays in your shell's settings file and does no harm.
 
 ## Without an AI tool
 
@@ -87,7 +87,9 @@ These do the same by hand, for one kind of tool. You don't get the short command
   claude plugin install playbook --marketplace SutraNayan/ai-engineering-playbook
   ```
 
-  To update: `claude plugin marketplace update engineering-playbook`, then `claude plugin update playbook@engineering-playbook`. To remove: `claude plugin marketplace remove engineering-playbook`.
+  To update: `claude plugin marketplace update engineering-playbook`, then `claude plugin update playbook@engineering-playbook`. If it stays on an old version, it was installed with a `#v` at the end and is locked to it: remove it, then install it again.
+
+  To remove: `claude plugin uninstall --scope user playbook@engineering-playbook`. If no project of yours uses the plugin, also run `claude plugin marketplace remove engineering-playbook --scope user`.
 
 - **The shared folder,** for the other tools. It replaces older copies of the two skills:
 
@@ -95,7 +97,7 @@ These do the same by hand, for one kind of tool. You don't get the short command
   tmp="$(mktemp -d)" && git clone --quiet --depth 1 https://github.com/SutraNayan/ai-engineering-playbook.git "$tmp" && mkdir -p ~/.agents/skills && cp -R "$tmp/skills/start-a-project" "$tmp/skills/audit-a-project" ~/.agents/skills/
   ```
 
-  To update, run it again. To remove, delete the folders `start-a-project` and `audit-a-project` in `~/.agents/skills`.
+  To update, run it again. To remove, delete `SKILL.md` in the folders `start-a-project` and `audit-a-project` in `~/.agents/skills`, then each folder if nothing of yours is left in it.
 
 ## Gemini CLI sign-in
 

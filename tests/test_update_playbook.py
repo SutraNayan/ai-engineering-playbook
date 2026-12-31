@@ -22,8 +22,10 @@ NAME = "SutraNayan/ai-engineering-playbook"
 # It behaves like Claude Code 2.1.358 did on 2026-12-30. It installs from its own copy of the
 # marketplace, which only `marketplace update` refreshes. The files in $STATE: `source` (where
 # the marketplace comes from), `copy` (the version in its copy), `plugin`, `off`, `project` (a
-# plugin of one project), `broken` (nothing can be installed).
+# plugin of one project), `shared` (only a project names the marketplace), `broken` (nothing can
+# be installed). Removing the marketplace drops every plugin from it, a project's too.
 CLAUDE = """#!/usr/bin/env bash
+pwd >> "$STATE/where"
 cd "$STATE" || exit 1
 case "$*" in
   "plugin marketplace list")
@@ -34,11 +36,16 @@ case "$*" in
     echo "GitHub (SutraNayan/ai-engineering-playbook)" > source; cp newest copy ;;
   "plugin marketplace update engineering-playbook")
     cp newest copy ;;
-  "plugin marketplace remove engineering-playbook")
+  "plugin marketplace remove engineering-playbook --scope user")
+    [ ! -e stuckmarket ] || exit 1
+    [ ! -e shared ] || { echo "it is not declared in user settings"; exit 1; }
+    rm -f source copy plugin off project ;;
+  "plugin uninstall --scope user playbook@engineering-playbook")
     [ ! -e stuck ] || exit 1
-    rm -f source copy plugin off ;;
+    rm plugin && rm -f off ;;
   "plugin list")
     [ ! -e nolist ] || exit 1
+    [ ! -e lastlist ] || touch nolist
     echo "Installed plugins:"
     show() { printf '\\n  > %s\\n    Version: %s\\n    Scope: %s\\n' "$1" "$2" "$3"; }
     show other@somewhere 9.9.9 user
@@ -208,7 +215,7 @@ def test_a_locked_plugin_is_reported_with_the_way_out(computer: Computer) -> Non
     code, out, err = computer.run()
     assert code == 1
     assert "Claude Code is locked to one version" in err
-    assert "claude plugin marketplace remove engineering-playbook\n" in err
+    assert "claude plugin marketplace remove engineering-playbook --scope user\n" in err
     assert "OK  Claude Code" not in out
     assert computer.skill(SKILLS[0]).is_file(), "the other tools are still updated"
 
@@ -303,6 +310,13 @@ def test_no_list_of_plugins_is_not_the_same_as_no_plugin(computer: Computer) -> 
     assert (computer.state / "off").exists()
 
 
+def test_a_version_it_could_not_read_is_called_unknown(computer: Computer) -> None:
+    computer.claude(lastlist="")  # The list works once, before the update, and not after it.
+    code, _, err = computer.run()
+    assert code == 1
+    assert "plugin version unknown, not 1.0.0" in err
+
+
 @pytest.mark.parametrize("what", ["folder", "file", "command"])
 def test_a_link_is_never_written_through_or_removed(computer: Computer, what: str) -> None:
     """The file behind it can be a working copy of the playbook, with changes in it."""
@@ -387,16 +401,50 @@ def test_remove_takes_it_all_away(computer: Computer) -> None:
     assert [p for p in computer.home.rglob("*") if p.is_file()] == []
     assert list((computer.home / ".agents" / "skills").iterdir()) == []
     assert not (computer.state / "plugin").exists()
+    assert not (computer.state / "source").exists()
     again = computer.run(SCRIPT, "--remove")
     assert again == (0, "Your projects were not touched.\n", "")
 
 
-def test_remove_says_when_claude_code_keeps_the_plugin(computer: Computer) -> None:
+def test_remove_leaves_a_project_s_plugin_alone(computer: Computer) -> None:
     computer.run()
-    computer.claude(stuck="")
-    code, _, err = computer.run(SCRIPT, "--remove")
-    assert code == 1
-    assert "Claude Code did not remove the plugin" in err
+    computer.claude(project="0.9.0")
+    code, out, err = computer.run(SCRIPT, "--remove")
+    assert (code, err) == (0, "")
+    assert "OK  Removed the plugin" in out
+    assert "A project of yours has the plugin too: left alone" in out
+    assert not (computer.state / "plugin").exists()
+    assert (computer.state / "project").exists()
+    assert (computer.state / "source").exists(), "the project's copy comes from there"
+
+
+def test_remove_with_nothing_of_your_own_is_no_problem(computer: Computer) -> None:
+    """Only a project names the marketplace, and its plugin is not installed."""
+    computer.claude(source=f"GitHub ({NAME})", shared="")
+    assert computer.run(SCRIPT, "--remove") == (0, "Your projects were not touched.\n", "")
+    assert (computer.state / "source").exists()
+
+
+def test_claude_code_never_runs_in_the_folder_you_are_in(computer: Computer) -> None:
+    """There it would see, and could change, a project's own settings."""
+    computer.run()
+    computer.run(SCRIPT, "--remove")
+    where = (computer.state / "where").read_text(encoding="utf-8").splitlines()
+    assert len(where) > 8
+    assert all(Path(line).name == "empty" for line in where), where
+
+
+def test_remove_says_when_claude_code_keeps_something(computer: Computer) -> None:
+    for name, words in (
+        ("stuck", "Claude Code did not remove the plugin"),
+        ("stuckmarket", "Claude Code did not forget where the plugin came from"),
+    ):
+        computer.run()
+        computer.claude(**{name: ""})
+        code, _, err = computer.run(SCRIPT, "--remove")
+        assert code == 1
+        assert words in err
+        (computer.state / name).unlink()
 
 
 def test_it_says_how_to_get_the_short_form(computer: Computer) -> None:

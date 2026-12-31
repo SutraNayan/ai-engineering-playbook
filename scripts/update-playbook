@@ -75,12 +75,18 @@ copy_skills() {
   [ -z "$copied" ] || ok "Codex, Gemini CLI, Antigravity, GitHub Copilot:$copied"
 }
 
+# claude_code ARGUMENTS: run Claude Code in an empty folder. Run in a project, it would also see,
+# and could change, that project's own settings.
+claude_code() {
+  (cd "$tmp/empty" && claude "$@" </dev/null)
+}
+
 # market_source: say where Claude Code gets the playbook from: "none", "ours", "locked" (ours,
 # at one version), "unknown" (Claude Code gave no answer this script can read), or the other
 # place it names.
 market_source() {
   local list source
-  if ! list=$(claude plugin marketplace list </dev/null 2>/dev/null); then
+  if ! list=$(claude_code plugin marketplace list 2>/dev/null); then
     printf 'unknown'
     return
   fi
@@ -97,17 +103,24 @@ market_source() {
   esac
 }
 
-# plugin_version: print the version of the plugin installed for this person, or nothing. One
-# that belongs to a single project (scope: project) does not count. It fails when Claude Code
-# gives no list: that is not the same as "not installed".
-plugin_version() {
+# plugin_scopes: print the scope and version of each installed copy of the plugin, one a line:
+# "user" is this person's own, any other belongs to a project. It fails when Claude Code gives
+# no list: that is not the same as "not installed".
+plugin_scopes() {
   local list
-  list=$(claude plugin list </dev/null 2>/dev/null) || return 1
+  list=$(claude_code plugin list 2>/dev/null) || return 1
   printf '%s\n' "$list" |
     awk -v name="$PLUGIN" '
       /@/ { found = ($NF == name) }
       found && /Version:/ { version = $NF }
-      found && /Scope: user/ { print version; exit }'
+      found && /Scope:/ { print $NF, version }'
+}
+
+# plugin_version: print the version of this person's own copy, or nothing.
+plugin_version() {
+  local scopes
+  scopes=$(plugin_scopes) || return 1
+  printf '%s\n' "$scopes" | awk '$1 == "user" { print $2; exit }'
 }
 
 update_claude() {
@@ -125,7 +138,7 @@ update_claude() {
       ;;
     locked)
       problem "Claude Code is locked to one version of the playbook. To unlock it, run this, then update-playbook again:
-         claude plugin marketplace remove $MARKET"
+         claude plugin marketplace remove $MARKET --scope user"
       return
       ;;
     *)
@@ -138,16 +151,16 @@ update_claude() {
     return
   fi
   {
-    [ "$source" = ours ] || claude plugin marketplace add "$NAME"
-    claude plugin marketplace update "$MARKET"
+    [ "$source" = ours ] || claude_code plugin marketplace add "$NAME"
+    claude_code plugin marketplace update "$MARKET"
     # Installing again would switch on a plugin that the person switched off.
     if [ -n "$installed" ]; then
-      claude plugin update --scope user "$PLUGIN"
+      claude_code plugin update --scope user "$PLUGIN"
     else
-      claude plugin install --scope user "$PLUGIN"
+      claude_code plugin install --scope user "$PLUGIN"
     fi
-  } </dev/null >"$log" 2>&1
-  have=$(plugin_version)
+  } >"$log" 2>&1
+  have=$(plugin_version) || have=unknown
   if [ "$have" = "$version" ]; then
     ok "Claude Code: plugin $have. Restart Claude Code if it is open."
   else
@@ -195,6 +208,35 @@ add_command() {
   esac
 }
 
+# remove_plugin: take this person's own copy out of Claude Code. A project's copy stays, and so
+# does the place it comes from: without that, Claude Code would drop the project's copy too.
+remove_plugin() {
+  local scopes said hint="claude plugin uninstall --scope user $PLUGIN"
+  if ! scopes=$(plugin_scopes); then
+    problem "Claude Code did not list its plugins. To remove the plugin: $hint"
+    return
+  fi
+  case "$scopes" in
+    "user "* | *"
+user "*)
+      claude_code plugin uninstall --scope user "$PLUGIN" >/dev/null 2>&1
+      if ! scopes=$(plugin_scopes) || printf '%s\n' "$scopes" | grep -q '^user '; then
+        problem "Claude Code did not remove the plugin. Try: $hint"
+        return
+      fi
+      ok "Removed the plugin from Claude Code"
+      ;;
+  esac
+  if [ -n "$scopes" ]; then
+    printf -- '--  A project of yours has the plugin too: left alone\n'
+  elif ! said=$(claude_code plugin marketplace remove "$MARKET" --scope user 2>&1); then
+    case "$said" in
+      *"not declared in user settings"*) ;;
+      *) problem "Claude Code did not forget where the plugin came from. Try: claude plugin marketplace remove $MARKET --scope user" ;;
+    esac
+  fi
+}
+
 remove_all() {
   local name target source
   for name in $SKILLS; do
@@ -215,16 +257,9 @@ remove_all() {
     source=$(market_source)
     case "$source" in
       none) ;;
-      ours | locked)
-        claude plugin marketplace remove "$MARKET" </dev/null >/dev/null 2>&1
-        if [ "$(market_source)" = none ]; then
-          ok "Removed the plugin from Claude Code"
-        else
-          problem "Claude Code did not remove the plugin. Try: claude plugin marketplace remove $MARKET"
-        fi
-        ;;
+      ours | locked) remove_plugin ;;
       unknown)
-        problem "Claude Code did not say which plugins it has. To remove the plugin: claude plugin marketplace remove $MARKET"
+        problem "Claude Code did not say which plugins it has. To remove the plugin: claude plugin uninstall --scope user $PLUGIN"
         ;;
       *) printf -- '--  Claude Code has something else named %s, from: %s. Left alone\n' "$MARKET" "$source" ;;
     esac
@@ -249,11 +284,7 @@ main() {
     return 1
   fi
   case "${1:-}" in
-    "") ;;
-    --remove)
-      remove_all
-      return "$problems"
-      ;;
+    "" | --remove) ;;
     *)
       printf 'Usage: update-playbook             install the playbook in your AI tools, or update it\n'
       printf '       update-playbook --remove    remove it from your AI tools\n'
@@ -262,6 +293,11 @@ main() {
   esac
   tmp=$(mktemp -d) || return 1
   trap clean_up EXIT
+  mkdir "$tmp/empty" || return 1
+  if [ "${1:-}" = --remove ]; then
+    remove_all
+    return "$problems"
+  fi
   if ! git clone --quiet --depth 1 "$REPO" "$tmp/playbook"; then
     printf 'Could not download the playbook. Nothing was changed.\n' >&2
     return 1
