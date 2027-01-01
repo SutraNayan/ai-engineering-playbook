@@ -184,7 +184,7 @@ why = "Finds common problems for people with disabilities"
 name = "Next.js"
 area = "Front end"
 found_by = ["next"]
-ready = ""
+ready = "nextjs"
 link = "https://nextjs.org/docs/app/guides/testing"
 looked_up = "2027-01-01"
 gap = "Semgrep's own set for Next.js is empty today, so a reviewer looks at what the server sends to the browser"
@@ -218,7 +218,7 @@ why = "Catches slow pages"
 name = "Astro"
 area = "Front end"
 found_by = ["astro"]
-ready = ""
+ready = "astro"
 link = "https://docs.astro.build/en/guides/testing/"
 looked_up = "2027-01-01"
 

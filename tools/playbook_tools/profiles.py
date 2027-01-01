@@ -6,9 +6,9 @@ lists every rule it breaks, `find_profiles` finds them all under a root.
 
 Kinds:
 - `language` answers, or records a `gap` for, every profile question that
-  always applies.
+  always applies, and those of the flag it turns on, if any (see `PROFILE_FLAGS`).
 - `product` answers, or records a gap for, the profile questions whose
-  `applies_when` matches its product flag (see `PRODUCT_FLAGS`; the product
+  `applies_when` matches its product flag (see `PROFILE_FLAGS`; the product
   name is the profile name). It may answer other profile questions too.
 - `base` answers nothing. Its tools are listed as `[tools.NAME]` tables with a
   `publisher` record, which is the only thing checked for them.
@@ -69,7 +69,8 @@ DIRECTIONS: tuple[str, ...] = get_args(Direction.__value__)
 SCHEDULES: tuple[str, ...] = get_args(Schedule.__value__)
 SIZES: tuple[str, ...] = get_args(Size.__value__)
 
-PRODUCT_FLAGS: dict[str, str] = {"web-app": "screens"}
+# The profiles that turn on a flag: choosing one means the project has screens.
+PROFILE_FLAGS: dict[str, str] = {"web-app": "screens", "nextjs": "screens", "astro": "screens"}
 
 # One `uses:` value: an action pinned to a full commit, then its version as a comment.
 PINNED_ACTION = re.compile(r"[\w.-]+/[\w./-]+@[0-9a-f]{40} # v\d\S*")
@@ -322,11 +323,12 @@ def _check_answer(profile: str, answer: Answer) -> list[str]:
 
 def _required(profile: Profile, questions: list[Question]) -> tuple[list[str], list[str]]:
     """Return (errors, IDs this profile must answer or gap)."""
+    flag = PROFILE_FLAGS.get(profile.name)
     if profile.kind == "language":
-        return [], [q.id for q in questions if q.applies_when == "always" and _by_profile(q)]
-    flag = PRODUCT_FLAGS.get(profile.name)
+        when = {"always", flag}
+        return [], [q.id for q in questions if q.applies_when in when and _by_profile(q)]
     if flag is None:
-        known = ", ".join(PRODUCT_FLAGS)
+        known = "web-app"
         return [f"{profile.name}: unknown product name; known products: {known}"], []
     return [], [q.id for q in questions if q.applies_when == flag and _by_profile(q)]
 

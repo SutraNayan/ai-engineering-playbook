@@ -1,0 +1,32 @@
+# Settings are read in one place (SE-7): only the settings adapter, src/adapters/settings/,
+# reads environment variables. Every other module takes plain values from the Settings
+# object that loadSettings returns.
+#
+# The second rule finds a secret that would be sent to every visitor: Astro puts each
+# variable whose name starts with PUBLIC_ into the pages.
+#
+# semgrep can't read .astro files: eslint.config.js checks those for the same two things.
+#
+# A read that renames on the way, such as const { env: e } = process, is not caught.
+# The exclude starts with **/ because semgrep anchors a glob with a slash in the middle at the
+# git repo's root.
+rules:
+  - id: settings-read-in-one-place
+    languages: [typescript]
+    severity: HIGH
+    message: >-
+      SE-7: this code reads an environment variable outside the settings adapter →
+      read it in src/adapters/settings (loadSettings) and pass the value in from Settings
+    pattern-either:
+      - pattern: process.env
+      - pattern: import.meta.env
+    paths:
+      exclude:
+        - "**/src/adapters/settings/"
+  - id: no-secret-with-a-public-name
+    languages: [typescript]
+    severity: HIGH
+    message: >-
+      SE-7: a name that starts with PUBLIC_ is sent to every visitor's browser, and this
+      one looks like a secret → take PUBLIC_ off its name and read it on the server only
+    pattern-regex: \bPUBLIC_\w*(SECRET|PASSWORD|PRIVATE|TOKEN|SERVICE_ROLE)\w*

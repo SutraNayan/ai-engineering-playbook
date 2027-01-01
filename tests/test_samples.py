@@ -31,8 +31,9 @@ import yaml  # pyright: ignore[reportMissingModuleSource, reportMissingTypeStubs
 
 from playbook_tools import cli, generated, init
 from playbook_tools.compose import Composition, compose
-from playbook_tools.profiles import PRODUCT_FLAGS, fits
+from playbook_tools.profiles import PROFILE_FLAGS, fits
 from playbook_tools.questions import Question, load_questions
+from sample_mistakes import MISTAKES, plant_mistake
 from test_init import confirm_lanes
 
 ROOT = generated.find_root()
@@ -80,12 +81,18 @@ SAMPLES = (
     ),
     # A web app on its own.
     Sample("full-web", "Studio Site", "full", ("typescript-web",), ("web-app",), ("screens",)),
+    # The sets of release 1.5.0, each in both sizes.
+    Sample("small-nextjs", "Lead Notes", "small", ("nextjs",), (), ()),
+    Sample("full-nextjs", "Studio Site", "full", ("nextjs",), (), ()),
+    Sample("small-astro", "Lead Notes", "small", ("astro",), (), ()),
+    Sample("full-astro", "Studio Site", "full", ("astro",), (), ()),
 )
 
 
 def sample_flags(sample: Sample) -> set[str]:
     """The flags init works with: the ones given plus those the products turn on."""
-    return set(sample.flags) | {PRODUCT_FLAGS[p] for p in sample.products if p in PRODUCT_FLAGS}
+    chosen = (*sample.languages, *sample.products)
+    return set(sample.flags) | {PROFILE_FLAGS[p] for p in chosen if p in PROFILE_FLAGS}
 
 
 def applicable(questions: list[Question], sample: Sample) -> list[str]:
@@ -251,12 +258,16 @@ EARLY_EXITS = {
     "python-service": ("server/tests/test_zz_stops_early.py", "import os\n\nos._exit(0)\n"),
     "typescript-web": ("web/tests/zz-stops-early.test.ts", "process.exit(0);\n"),
     "web-app": ("web/e2e/zz-stops-early.spec.ts", "process.exit(0);\n"),
+    "nextjs": ("web/tests/zz-stops-early.test.ts", "process.exit(0);\n"),
+    "astro": ("web/tests/zz-stops-early.test.ts", "process.exit(0);\n"),
 }
 # The checks each such file must make fail (ruling R39), by question ID and tool.
 EARLY_EXIT_FAILS = {
     "python-service": (("RE-2", "pytest with pytest-cov"),),
     "typescript-web": (("RE-2", "Vitest with its v8 coverage"),),
     "web-app": (("RE-4", "Playwright"), ("AC-1", "axe-core in Playwright, and a keyboard test")),
+    "nextjs": (("RE-2", "Vitest with its v8 coverage, and Testing Library"),),
+    "astro": (("RE-2", "Vitest with its v8 coverage"),),
 }
 STOPPED = ": the test run stopped before it finished"
 
@@ -340,12 +351,13 @@ EXTRA_FILES = {
 }
 
 
-def one_check(project: Path, qid: str, tool: str) -> subprocess.CompletedProcess[str]:
-    """Run one check's command from .playbook/checks.tsv in its folder, as scripts/check does."""
+def one_check(project: Path, qid: str, tool: str = "") -> subprocess.CompletedProcess[str]:
+    """Run one check's command from .playbook/checks.tsv in its folder, as scripts/check does.
+    Without a tool, the question has one check."""
     text = (project / ".playbook" / "checks.tsv").read_text(encoding="utf-8")
     for line in text.splitlines():
         fields = line.split("\t")
-        if fields[0] == qid and fields[1] == tool:
+        if fields[0] == qid and tool in ("", fields[1]):
             return run(project / fields[3], "bash", "-c", fields[4])
     raise AssertionError(f"no {qid} {tool} line in checks.tsv")
 
@@ -391,6 +403,23 @@ def assert_bent_run_fails(
     print(
         f"{qid} with {path}: " + " | ".join(line for line in output.splitlines() if message in line)
     )
+
+
+# --- The sets of release 1.5.0: one planted mistake for every check ---
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("name", sorted(MISTAKES))
+def test_sample_mistakes_are_all_caught(name: str, builds: Builds, tmp_path: Path) -> None:
+    sample = next(s for s in SAMPLES if s.languages == (name,) and s.size == "full")
+    project = tmp_path / sample.id
+    shutil.copytree(builds.get(sample).project, project, symlinks=True)
+    missed: list[str] = []
+    for mistake in MISTAKES[name]:
+        code, output = plant_mistake(project, mistake, one_check)
+        if code == 0 or mistake.shows not in output:
+            missed.append(f"{mistake.qid} {mistake.what}: exit {code}\n{output[-1500:]}")
+    assert not missed, "\n\n".join(missed)
 
 
 # --- The boundary checks of release 1.2.0: clean samples pass, planted violations fail ---

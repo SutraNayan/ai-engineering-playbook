@@ -1,0 +1,26 @@
+---
+// The home page. Keep pages thin: the rules are in rules.ts.
+import "../styles/tokens.css";
+import "../styles/app.css";
+
+const title = "$name";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={title} />
+    <title>{title}</title>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">
+      Skip to the main content
+    </a>
+    <main id="main" tabindex="-1">
+      <h1>{title}</h1>
+      <p>This page holds the place of the first one you build.</p>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,10 @@
+// The home page. Pages stay thin: they put features together and hold no rules.
+import { Welcome } from "../features/welcome";
+
+export default function HomePage() {
+  return (
+    <main id="main" tabIndex={-1}>
+      <Welcome name="$name" />
+    </main>
+  );
+}

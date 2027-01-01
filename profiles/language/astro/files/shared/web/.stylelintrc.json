@@ -1,0 +1,76 @@
+{
+  "extends": ["stylelint-config-standard"],
+  "plugins": [
+    "stylelint-declaration-strict-value",
+    "stylelint-value-no-unknown-custom-properties"
+  ],
+  "rules": {
+    "scale-unlimited/declaration-strict-value": [
+      [
+        "/color$/",
+        "fill",
+        "stroke",
+        "/shadow$/",
+        "background-image",
+        "/^font/",
+        "line-height",
+        "/^margin/",
+        "/^padding/",
+        "/gap$/"
+      ],
+      {
+        "ignoreFunctions": {
+          "/^font/": false,
+          "line-height": false,
+          "/^margin/": false,
+          "/^padding/": false,
+          "/gap$/": false
+        },
+        "ignoreValues": [
+          "0",
+          "auto",
+          "inherit",
+          "initial",
+          "unset",
+          "currentcolor",
+          "transparent",
+          "none",
+          "/^url\\(/"
+        ],
+        "expandShorthand": true
+      }
+    ],
+    "csstools/value-no-unknown-custom-properties": [
+      true,
+      {
+        "importFrom": ["src/styles/tokens.css"]
+      }
+    ],
+    "color-no-hex": true,
+    "color-named": "never",
+    "function-disallowed-list": [
+      "rgb",
+      "rgba",
+      "hsl",
+      "hsla",
+      "hwb",
+      "lab",
+      "lch",
+      "oklab",
+      "oklch",
+      "color"
+    ],
+    "property-disallowed-list": ["/^--/"]
+  },
+  "overrides": [
+    {
+      "files": ["src/styles/tokens.css"],
+      "rules": {
+        "property-disallowed-list": null,
+        "color-no-hex": null,
+        "color-named": null,
+        "function-disallowed-list": null
+      }
+    }
+  ]
+}

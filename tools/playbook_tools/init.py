@@ -37,7 +37,7 @@ from playbook_tools.compose import Composition, Step, compose
 from playbook_tools.fixed_places import FixedPlace, load_fixed_places
 from playbook_tools.generated import find_root
 from playbook_tools.profiles import (
-    PRODUCT_FLAGS,
+    PROFILE_FLAGS,
     FileSet,
     Folder,
     Profile,
@@ -692,10 +692,12 @@ def _values(opts: InitOptions, questions: list[Question], plan: _Plan) -> dict[s
 def init_project(opts: InitOptions) -> list[Path]:
     """Make the project in `opts.target`; return the files written.
 
-    Each chosen product turns on its flag (see `PRODUCT_FLAGS`): `web-app` means `screens`.
+    Some profiles turn on a flag (see `PROFILE_FLAGS`): `web-app`, `nextjs` and `astro` mean
+    `screens`.
     """
     _check_options(opts)
-    implied = {PRODUCT_FLAGS[p] for p in opts.products if p in PRODUCT_FLAGS}
+    chosen_names = [*opts.languages, *opts.products]
+    implied = {PROFILE_FLAGS[p] for p in chosen_names if p in PROFILE_FLAGS}
     opts = replace(opts, flags=opts.flags | implied)
     check_target(opts.target)
     questions = load_questions(opts.playbook_root / "playbook" / "questions.toml")

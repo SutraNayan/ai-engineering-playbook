@@ -1,0 +1,24 @@
+// What every page shares: the language, the styles and the link that skips to the content.
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+
+import "../styles/tokens.css";
+import "../styles/app.css";
+
+export const metadata: Metadata = {
+  title: "$name",
+  description: "$name",
+};
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="en">
+      <body>
+        <a className="skip-link" href="#main">
+          Skip to the main content
+        </a>
+        {children}
+      </body>
+    </html>
+  );
+}

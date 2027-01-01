@@ -160,7 +160,7 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 
 ### Next.js
 
-Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https://nextjs.org/docs/app/guides/testing).
+Tested in a ready-made set. [Official page](https://nextjs.org/docs/app/guides/testing).
 
 | The question | Tool | Made by | Why |
 |---|---|---|---|
@@ -174,7 +174,7 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 
 ### Astro
 
-Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https://docs.astro.build/en/guides/testing/).
+Tested in a ready-made set. [Official page](https://docs.astro.build/en/guides/testing/).
 
 | The question | Tool | Made by | Why |
 |---|---|---|---|

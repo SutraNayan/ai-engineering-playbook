@@ -1,0 +1,384 @@
+"""One planted mistake for every check of the ready-made sets made in release 1.5.0.
+
+A check that never fails proves nothing. Each `Mistake` is written into a built sample, the
+check that should see it is run on its own, and the files are put back. `test_samples.py`
+runs them; this module holds only the mistakes and the way to plant them.
+"""
+
+import random
+import subprocess
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class Mistake:
+    """Files that break one rule. `shows` is what the failing check must print about it.
+
+    `files` are written whole. `swaps` change a file that is there: (path, old, new).
+    `command` runs in `web/` after them, for a mistake that only a tool can make.
+    """
+
+    qid: str
+    what: str
+    shows: str
+    files: dict[str, str] = field(default_factory=dict[str, str])
+    swaps: tuple[tuple[str, str, str], ...] = ()
+    command: tuple[str, ...] = ()
+
+
+def noise(kilobytes: int) -> str:
+    """Text that stays big when it is compressed, and is the same in every run."""
+    letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+    picked = random.Random(1).choices(letters, k=kilobytes * 1024)  # noqa: S311 (not a secret)
+    return "".join(picked)
+
+
+BRANCHES = "".join(f"  if (n === {i}) return {i * 2};\n" for i in range(12))
+MANY_PATHS = f"export function many(n: number) {{\n{BRANCHES}  return 0;\n}}\n"
+SCORING = {
+    "web/src/core/scoring/index.ts": 'export { weight } from "./rules";\n',
+    "web/src/core/scoring/rules.ts": "export const weight = 1;\n",
+}
+# A package with known holes that are rated high: https://github.com/advisories/GHSA-35jh-r3h4-6jhm
+OLD_PACKAGE = ("npm", "install", "--package-lock-only", "--save-exact", "lodash@4.17.15")
+
+# What the sets for a TypeScript project share: the code in web/src has the same folders.
+TYPESCRIPT = (
+    Mistake(
+        "CQ-2",
+        "a name that breaks the standard",
+        "naming-convention",
+        {"web/src/core/names.ts": "export const Bad_name = 1;\n"},
+    ),
+    Mistake(
+        "CQ-4",
+        "a function with too many paths",
+        "complexity",
+        {"web/src/core/many.ts": MANY_PATHS},
+    ),
+    Mistake(
+        "CQ-6",
+        "a rule that needs an adapter",
+        "core-imports-nothing-outer",
+        {"web/src/core/out.ts": 'export { loadSettings } from "../adapters/settings";\n'},
+    ),
+    Mistake(
+        "CQ-8",
+        "a file that reaches inside another part",
+        "src/core/pipeline/index.ts → src/core/scoring/rules.ts",
+        {
+            **SCORING,
+            "web/src/core/pipeline/index.ts": 'export { weight } from "../scoring/rules";\n',
+        },
+    ),
+    Mistake(
+        "CQ-9",
+        "a rule that uses an outside package",
+        "src/core/types.ts → some-pkg",
+        {"web/src/core/types.ts": 'export type { X } from "some-pkg";\n'},
+    ),
+    Mistake(
+        "RE-3",
+        "a rule whose test notices nothing",
+        "mutation score: 33%",
+        {
+            "web/src/core/price.ts": "export const total = (a: number, b: number) => a + b * 2;\n",
+            "web/tests/price.test.ts": 'import { expect, test } from "vitest";\n'
+            'import { total } from "../src/core/price";\n\n'
+            'test("total", () => {\n  expect(total(1, 2)).toBeTypeOf("number");\n});\n',
+        },
+    ),
+    Mistake(
+        "RE-6",
+        "an adapter without a stand-in",
+        "adapter maps has no stand-in",
+        {"web/src/adapters/maps/live.ts": "export const place = 1;\n"},
+    ),
+    Mistake(
+        "SE-7",
+        "a setting read outside the settings file",
+        "src/core/keys.ts",
+        {"web/src/core/keys.ts": "export const key = process.env.KEY;\n"},
+    ),
+    Mistake(
+        "SE-2",
+        "a visitor's text in a database question",
+        "text-in-a-database-question",
+        {
+            "web/src/adapters/leads/live.ts": 'import { Pool } from "pg";\n\n'
+            "const pool = new Pool();\n\nexport const find = (name: string) =>\n"
+            "  pool.query(`SELECT * FROM leads WHERE name = '${name}'`);\n"
+        },
+    ),
+    Mistake(
+        "SE-2",
+        "a visitor's text run as a command",
+        "text-run-as-a-command",
+        {
+            "web/src/adapters/files/live.ts": 'import { exec } from "node:child_process";\n\n'
+            "export const list = (folder: string) => exec(`ls ${folder}`);\n"
+        },
+    ),
+    Mistake(
+        "SE-2",
+        "a visitor's text shown as page code",
+        "text-shown-as-page-code",
+        {
+            "web/src/features/notes/index.ts": "export function show("
+            "place: HTMLElement, text: string) {\n  place.innerHTML = text;\n}\n"
+        },
+    ),
+    Mistake(
+        "SE-2",
+        "a password that is quick to guess",
+        "password-kept-with-a-fast-hash",
+        {
+            "web/src/adapters/login/live.ts": 'import { createHash } from "node:crypto";\n\n'
+            "export const keep = (password: string) =>\n"
+            '  createHash("sha256").update(password).digest("hex");\n'
+        },
+    ),
+    Mistake(
+        "SE-2",
+        "a secret key written in the code",
+        "hardcoded-jwt-secret",
+        {
+            "web/src/adapters/passes/live.ts": 'import jwt from "jsonwebtoken";\n\n'
+            'export const pass = jwt.sign({ id: 1 }, "not-a-real-key");\n'
+        },
+    ),
+    Mistake("SE-3", "a package with known holes", "lodash", command=OLD_PACKAGE),
+)
+
+NEXTJS = (
+    *TYPESCRIPT,
+    Mistake(
+        "CQ-1",
+        "a plain link, which loads the whole page again",
+        "no-html-link-for-pages",
+        {
+            "web/src/app/about/page.tsx": "export default function AboutPage() {\n"
+            '  return <a href="/">Home</a>;\n}\n'
+        },
+    ),
+    Mistake(
+        "CQ-1",
+        "a React hook that runs only sometimes",
+        "rules-of-hooks",
+        {
+            "web/src/features/welcome/clock.tsx": '"use client";\n'
+            'import { useState } from "react";\n\n'
+            "export function Clock({ on }: { on: boolean }) {\n  if (!on) return null;\n"
+            "  const [now] = useState(0);\n  return <p>{now}</p>;\n}\n"
+        },
+    ),
+    Mistake(
+        "CQ-1",
+        "a colour outside the design",
+        "color-no-hex",
+        {"web/src/styles/zz.css": "h2 {\n  color: #f00;\n}\n"},
+    ),
+    Mistake(
+        "CQ-3",
+        "a number where a text belongs",
+        "TS2322",
+        swaps=(("web/src/features/welcome/welcome.tsx", "name: string", "name: number"),),
+    ),
+    Mistake(
+        "RE-2",
+        "a part of the page that lost its heading",
+        "the welcome shows the project's name as its heading",
+        swaps=(("web/src/features/welcome/welcome.tsx", "<h1>{name}</h1>", "<p>{name}</p>"),),
+    ),
+    Mistake(
+        "RE-4",
+        "a home page without its heading",
+        "the home screen opens",
+        swaps=(("web/src/features/welcome/welcome.tsx", "<h1>{name}</h1>", "<p>{name}</p>"),),
+    ),
+    Mistake(
+        "AC-1",
+        "a picture nobody described",
+        "image-alt",
+        swaps=(
+            (
+                "web/src/features/welcome/welcome.tsx",
+                "<h1>{name}</h1>",
+                '<h1>{name}</h1><img src="/icon.png" width="9" height="9" />',
+            ),
+        ),
+    ),
+    Mistake(
+        "SE-7",
+        "a secret that would be sent to every visitor",
+        "no-secret-with-a-public-name",
+        {
+            "web/src/adapters/settings/mail.ts": "export const key = "
+            "process.env.NEXT_PUBLIC_MAIL_SECRET;\n"
+        },
+    ),
+    Mistake(
+        "PE-1",
+        "a page that sends far too much",
+        "resource-summary",
+        {
+            "web/src/features/welcome/heavy.tsx": '"use client";\n\n'
+            f'const text = "{noise(400)}";\n\n'
+            "export function Heavy() {\n  return <p>{text.charAt(Date.now() % 9)}</p>;\n}\n"
+        },
+        (
+            (
+                "web/src/features/welcome/welcome.tsx",
+                "export function Welcome",
+                'import { Heavy } from "./heavy";\n\nexport function Welcome',
+            ),
+            ("web/src/features/welcome/welcome.tsx", "<h1>{name}</h1>", "<h1>{name}</h1><Heavy />"),
+        ),
+    ),
+)
+
+WELCOME = "web/src/features/welcome/welcome.astro"
+NO_HEADING = ((WELCOME, "<h1>{name}</h1>", "<p>{name}</p>"),)
+
+
+def astro_page(head: str, body: str) -> dict[str, str]:
+    """A part of a page of its own, with `head` between its lines of code."""
+    return {"web/src/features/extra/extra.astro": f"---\n{head}\n---\n\n{body}\n"}
+
+
+ASTRO = (
+    *TYPESCRIPT,
+    Mistake(
+        "CQ-1",
+        "a picture nobody described",
+        "img elements must have an alt prop",
+        astro_page("// A picture.", '<img src="/a.png" />'),
+    ),
+    Mistake(
+        "CQ-1",
+        "a visitor's text shown as page code",
+        "`set:html` can lead to XSS attack",
+        astro_page('const text = Astro.url.searchParams.get("text");', "<p set:html={text} />"),
+    ),
+    Mistake(
+        "CQ-1",
+        "a page that uses an outside package itself",
+        "CQ-9: use an outside package only in its adapter",
+        astro_page('import { Map } from "leaflet";', "<p>{Map}</p>"),
+    ),
+    Mistake(
+        "CQ-1",
+        "a page that reaches inside another part",
+        "CQ-8: import it from that part's index.ts",
+        astro_page('import Other from "../welcome/welcome.astro";', '<Other name="a" />'),
+    ),
+    Mistake(
+        "CQ-1",
+        "a page that reads a setting itself",
+        "SE-7: read it in src/adapters/settings",
+        astro_page("const key = import.meta.env.KEY;", "<p>{key}</p>"),
+    ),
+    Mistake(
+        "CQ-1",
+        "a colour outside the design",
+        "color-no-hex",
+        {"web/src/styles/zz.css": "h2 {\n  color: #f00;\n}\n"},
+    ),
+    Mistake(
+        "CQ-3",
+        "a number where a text belongs",
+        "ts(2322)",
+        astro_page('import { Welcome } from "../welcome";', "<Welcome name={3} />"),
+    ),
+    Mistake(
+        "RE-2",
+        "a rule that gives the wrong answer",
+        "1 failed",
+        {
+            "web/src/core/price.ts": "export const total = (a: number, b: number) => a - b;\n",
+            "web/tests/price.test.ts": 'import { expect, test } from "vitest";\n'
+            'import { total } from "../src/core/price";\n\n'
+            'test("total", () => {\n  expect(total(1, 2)).toBe(3);\n});\n',
+        },
+    ),
+    Mistake("RE-4", "a home page without its heading", "the home screen opens", swaps=NO_HEADING),
+    Mistake(
+        "AC-1",
+        "a text too pale to read",
+        "color-contrast",
+        swaps=(("web/src/styles/tokens.css", "--color-text: #1a1a1a", "--color-text: #ccc"),),
+    ),
+    Mistake(
+        "SE-7",
+        "a secret that would be sent to every visitor",
+        "no-secret-with-a-public-name",
+        {
+            "web/src/adapters/settings/mail.ts": "export const key = "
+            "import.meta.env.PUBLIC_MAIL_SECRET;\n"
+        },
+    ),
+    Mistake(
+        "PE-1",
+        "a page that sends far too much",
+        "resource-summary",
+        {
+            "web/src/features/welcome/heavy.ts": f'const text = "{noise(400)}";\n\n'
+            "console.log(text.charAt(Date.now() % 9));\n"
+        },
+        (
+            (
+                WELCOME,
+                "<h1>{name}</h1>",
+                '<h1>{name}</h1>\n<script>\n  import "./heavy";\n</script>',
+            ),
+        ),
+    ),
+)
+
+MISTAKES: dict[str, tuple[Mistake, ...]] = {"astro": ASTRO, "nextjs": NEXTJS}
+
+
+def plant_mistake(
+    project: Path,
+    mistake: Mistake,
+    check: Callable[[Path, str], subprocess.CompletedProcess[str]],
+) -> tuple[int, str]:
+    """Write `mistake` into `project`, run its check, put every file back; the exit code and
+    everything the check printed."""
+    touched = {*mistake.files, *(path for path, _, _ in mistake.swaps)}
+    if mistake.command:
+        touched |= {"web/package.json", "web/package-lock.json"}
+    before = {name: _read(project / name) for name in touched}
+    try:
+        for name, text in mistake.files.items():
+            (project / name).parent.mkdir(parents=True, exist_ok=True)
+            (project / name).write_text(text, encoding="utf-8")
+        for name, old, new in mistake.swaps:
+            text = (project / name).read_text(encoding="utf-8")
+            assert text.count(old) == 1, (name, old)
+            (project / name).write_text(text.replace(old, new), encoding="utf-8")
+        if mistake.command:
+            subprocess.run(mistake.command, cwd=project / "web", check=True, capture_output=True)  # noqa: S603 (fixed arguments)
+        done = check(project, mistake.qid)
+    finally:
+        for name, text in before.items():
+            path = project / name
+            if text is None:
+                path.unlink(missing_ok=True)
+                _remove_empty(path.parent)
+            else:
+                path.write_text(text, encoding="utf-8")
+    return done.returncode, done.stdout + done.stderr
+
+
+def _read(path: Path) -> str | None:
+    return path.read_text(encoding="utf-8") if path.is_file() else None
+
+
+def _remove_empty(folder: Path) -> None:
+    """Take away the folders a mistake made, so the next check does not meet an empty part."""
+    while folder.is_dir() and not any(folder.iterdir()):
+        folder.rmdir()
+        folder = folder.parent

@@ -1,0 +1,12 @@
+# What the web tools write and git should not store.
+# What Astro builds, and the types it writes
+dist/
+.astro/
+# Stryker's report (RE-3), Playwright's results and Lighthouse CI's results
+reports/
+test-results/
+.lighthouseci/
+# Settings with real values stay on your computer
+.env
+.env.*
+!.env.example

@@ -1,0 +1,8 @@
+{
+  "testRunner": "vitest",
+  "mutate": ["src/core/**/*.ts"],
+  "ignorePatterns": ["dist", ".astro"],
+  "reporters": ["clear-text", "json"],
+  "cleanTempDir": "always",
+  "thresholds": { "high": 80, "low": 60, "break": null }
+}

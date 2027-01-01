@@ -1,0 +1,11 @@
+# What the web tools write and git should not store.
+# What Next.js builds, and the types it writes
+.next/
+next-env.d.ts
+*.tsbuildinfo
+# Stryker's report (RE-3), Playwright's results and Lighthouse CI's results
+reports/
+test-results/
+.lighthouseci/
+# Settings with real values stay on your computer
+.env*.local
