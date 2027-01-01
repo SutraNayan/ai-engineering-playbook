@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.5.0 - 2027-01-02
+
+Checks for anything you build with, and nothing gets forgotten. The decision is in `docs/adr/ADR-0020-every-library-gets-an-answer.md`.
+
+- **Every project has a list** (`docs/libraries.md`): what it uses, what checks each thing, and why. `scripts/check` stops when a language, framework or library is used and isn't on it (EN-8). "No good tool" is an answer too, and the check names those each time.
+- **A guide of 36 technologies** ([guide](guide/README.md)): what to check, with which tool, who makes it and why. `playbook suggest` reads a project and prints the part it needs.
+- **A new skill, `set-up-checks`,** explains all this in plain words, looks up what the guide doesn't know, sets up what you approve, and proves each check with a planted mistake. Starting a project, looking one over and a stopped check all lead to it.
+- **Four new ready-made sets:** Next.js, Astro, plain HTML, CSS and JavaScript, and a TypeScript back end with Postgres. Each check was tested by planting a mistake.
+- **Safer TypeScript web apps:** semgrep's rules for TypeScript missed most of the security holes tried on them, such as a visitor's text inside a database question. That set and the new ones now use semgrep's default rules and six of the playbook's own, which caught all of them.
+- When semgrep can't download its rules, it fails without a word. `scripts/check` now says what happened.
+- `update-playbook` also installs the new skill. It finds Claude Code when your PATH names a folder from where you are.
+
+To get it: run `update-playbook`.
+
+To upgrade a project made with 1.4.0, ask your AI tool to do this on a branch. It is a careful change:
+
+1. From a new 1.5.0 project, copy `.agents/skills/`, `scripts/playbook_check.py`, `scripts/check` and `docs/libraries.md`. Take out the lines at the end of `docs/libraries.md` that aren't about your project.
+2. Copy the section "Before you use something new" from its `AGENTS.md`, and the row EN-8 from its `docs/QUALITY.md`.
+3. A full TypeScript web project also gets `web/.semgrep/safety.yml`, its line in `guard_rails` in `.playbook/map.toml`, and the new SE-2 line in `.playbook/checks.tsv`. The new rules may find something: that is what they are for.
+4. Write `1.5.0` in `.playbook-version`. Then use the `set-up-checks` skill: the check lists what still needs an answer.
+
 ## 1.4.0 - 2026-12-30
 
 One short command, `update-playbook`, sets up your AI tools and updates them.

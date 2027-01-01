@@ -48,3 +48,4 @@ Each record has an ID like **ADR-0001**. Use that ID wherever a decision is ment
 | [ADR-0017](ADR-0017-architecture-shape-and-swappable-parts.md) | Choose the overall shape on purpose; every outside library behind its own adapter | Accepted | 2026-12-27 |
 | [ADR-0018](ADR-0018-local-first-and-protect-what-works.md) | Check locally before every push; a backup merge when GitHub has no minutes; protect approved features | Accepted | 2026-12-29, updated 2026-12-30 |
 | [ADR-0019](ADR-0019-needs-choose-the-technology.md) | The project's needs choose the technology; a missing profile never decides it | Accepted | 2026-12-30, updated 2026-12-30 |
+| [ADR-0020](ADR-0020-every-library-gets-an-answer.md) | Every language and library gets an answer, and the check stops without one | Accepted | 2027-01-01 |

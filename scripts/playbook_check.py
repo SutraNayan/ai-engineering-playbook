@@ -92,7 +92,7 @@ from pathlib import Path
 from typing import NamedTuple, cast
 from xml.etree import ElementTree
 
-PLAYBOOK_VERSION = "1.4.0"
+PLAYBOOK_VERSION = "1.5.0"
 
 MAP_FILE = ".playbook/map.toml"
 ARCHITECTURE = "docs/03-architecture.md"

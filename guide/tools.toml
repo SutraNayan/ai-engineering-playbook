@@ -78,6 +78,7 @@ maker = "Semgrep Inc."
 link = "https://semgrep.dev/"
 packages = ["semgrep"]
 looked_up = "2027-01-01"
+note = "Use its default set (p/default). Its small sets for one language missed most of the security holes tried on them on 2027-01-01. For JavaScript and TypeScript, add the playbook's own rules: `.semgrep/safety.yml` in a ready-made set"
 
 [[tool]]
 name = "npm audit"

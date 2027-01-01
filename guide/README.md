@@ -16,7 +16,7 @@ This page is made from `technologies.toml` and `tools.toml`, next to it. Change 
 
 ### TypeScript
 
-Tested in a ready-made set. [Official page](https://www.typescriptlang.org/).
+Ready-made: `typescript-web`. Each check was tested with a planted mistake. [Official page](https://www.typescriptlang.org/).
 
 | The question | Tool | Made by | Why |
 |---|---|---|---|
@@ -27,9 +27,11 @@ Tested in a ready-made set. [Official page](https://www.typescriptlang.org/).
 | Is the code safe? | [semgrep](https://semgrep.dev/) | Semgrep Inc. | Finds common unsafe patterns |
 | Are the packages safe? | [npm audit](https://docs.npmjs.com/cli/commands/npm-audit) | npm (GitHub) | Finds packages with known security holes |
 
+**semgrep:** Use its default set (p/default). Its small sets for one language missed most of the security holes tried on them on 2027-01-01. For JavaScript and TypeScript, add the playbook's own rules: `.semgrep/safety.yml` in a ready-made set.
+
 ### JavaScript
 
-Tested in a ready-made set. [Official page](https://developer.mozilla.org/en-US/docs/Web/JavaScript).
+Ready-made: `javascript-site`. Each check was tested with a planted mistake. [Official page](https://developer.mozilla.org/en-US/docs/Web/JavaScript).
 
 | The question | Tool | Made by | Why |
 |---|---|---|---|
@@ -39,9 +41,11 @@ Tested in a ready-made set. [Official page](https://developer.mozilla.org/en-US/
 | Does it still work? | [Vitest](https://vitest.dev/) | the Vitest team | Tells you when a change breaks something that worked |
 | Is the code safe? | [semgrep](https://semgrep.dev/) | Semgrep Inc. | Finds common unsafe patterns |
 
+**semgrep:** Use its default set (p/default). Its small sets for one language missed most of the security holes tried on them on 2027-01-01. For JavaScript and TypeScript, add the playbook's own rules: `.semgrep/safety.yml` in a ready-made set.
+
 ### Python
 
-Tested in a ready-made set. [Official page](https://docs.python.org/3/).
+Ready-made: `python-service`. Each check was tested with a planted mistake. [Official page](https://docs.python.org/3/).
 
 | The question | Tool | Made by | Why |
 |---|---|---|---|
@@ -51,9 +55,11 @@ Tested in a ready-made set. [Official page](https://docs.python.org/3/).
 | Is the code safe? | [semgrep](https://semgrep.dev/) | Semgrep Inc. | Finds common unsafe patterns |
 | Are the packages safe? | [pip-audit](https://pypi.org/project/pip-audit/) | the Python Packaging Authority | Finds packages with known security holes |
 
+**semgrep:** Use its default set (p/default). Its small sets for one language missed most of the security holes tried on them on 2027-01-01. For JavaScript and TypeScript, add the playbook's own rules: `.semgrep/safety.yml` in a ready-made set.
+
 ### Go
 
-Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https://go.dev/doc/).
+Tried on 2027-01-01 in a small project, with a planted mistake for each kind of check. [Official page](https://go.dev/doc/).
 
 | The question | Tool | Made by | Why |
 |---|---|---|---|
@@ -62,6 +68,8 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 | Does it still work? | [go test](https://pkg.go.dev/testing) | Google's Go team | Comes with Go |
 | Are the packages safe? | [govulncheck](https://go.dev/doc/tutorial/govulncheck) | Google's Go team | Tells you only about security holes your code really reaches |
 | Is the code safe? | [semgrep](https://semgrep.dev/) | Semgrep Inc. | Finds common unsafe patterns |
+
+**semgrep:** Use its default set (p/default). Its small sets for one language missed most of the security holes tried on them on 2027-01-01. For JavaScript and TypeScript, add the playbook's own rules: `.semgrep/safety.yml` in a ready-made set.
 
 ### Rust
 
@@ -74,6 +82,8 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 | Are the packages safe? | [cargo-audit](https://rustsec.org/) | the RustSec project | Finds packages with known security holes |
 | Is the code safe? | [semgrep](https://semgrep.dev/) | Semgrep Inc. | Finds common unsafe patterns |
 
+**semgrep:** Use its default set (p/default). Its small sets for one language missed most of the security holes tried on them on 2027-01-01. For JavaScript and TypeScript, add the playbook's own rules: `.semgrep/safety.yml` in a ready-made set.
+
 ### Java
 
 Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https://dev.java/learn/).
@@ -84,6 +94,8 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 | Is it simple enough? | [SpotBugs](https://spotbugs.github.io/) | the SpotBugs team | Finds patterns that are usually bugs |
 | Does it still work? | [JUnit](https://junit.org/) | the JUnit team | Tells you when a change breaks something that worked |
 | Is the code safe? | [semgrep](https://semgrep.dev/) | Semgrep Inc. | Finds common unsafe patterns |
+
+**semgrep:** Use its default set (p/default). Its small sets for one language missed most of the security holes tried on them on 2027-01-01. For JavaScript and TypeScript, add the playbook's own rules: `.semgrep/safety.yml` in a ready-made set.
 
 **No good tool:** We have not chosen a tool for known holes in packages yet. Look one up when you start.
 
@@ -98,6 +110,8 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 | Does it still work? | [PHPUnit](https://phpunit.de/) | Sebastian Bergmann | Tells you when a change breaks something that worked |
 | Are the packages safe? | [composer audit](https://getcomposer.org/doc/03-cli.md) | the Composer team | Comes with Composer, and finds packages with known security holes |
 | Is the code safe? | [semgrep](https://semgrep.dev/) | Semgrep Inc. | Finds common unsafe patterns |
+
+**semgrep:** Use its default set (p/default). Its small sets for one language missed most of the security holes tried on them on 2027-01-01. For JavaScript and TypeScript, add the playbook's own rules: `.semgrep/safety.yml` in a ready-made set.
 
 ### Ruby
 
@@ -124,6 +138,8 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 | Are the packages safe? | [dotnet package list](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-package-list) | Microsoft | Can list packages with known security holes |
 | Is the code safe? | [semgrep](https://semgrep.dev/) | Semgrep Inc. | Finds common unsafe patterns |
 
+**semgrep:** Use its default set (p/default). Its small sets for one language missed most of the security holes tried on them on 2027-01-01. For JavaScript and TypeScript, add the playbook's own rules: `.semgrep/safety.yml` in a ready-made set.
+
 ## Front end
 
 ### HTML
@@ -139,7 +155,7 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 
 ### CSS
 
-Tested in a ready-made set. [Official page](https://developer.mozilla.org/en-US/docs/Web/CSS).
+Ready-made: `web-app`. Each check was tested with a planted mistake. [Official page](https://developer.mozilla.org/en-US/docs/Web/CSS).
 
 | The question | Tool | Made by | Why |
 |---|---|---|---|
@@ -160,7 +176,7 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 
 ### Next.js
 
-Tested in a ready-made set. [Official page](https://nextjs.org/docs/app/guides/testing).
+Ready-made: `nextjs`. Each check was tested with a planted mistake. [Official page](https://nextjs.org/docs/app/guides/testing).
 
 | The question | Tool | Made by | Why |
 |---|---|---|---|
@@ -174,7 +190,7 @@ Tested in a ready-made set. [Official page](https://nextjs.org/docs/app/guides/t
 
 ### Astro
 
-Tested in a ready-made set. [Official page](https://docs.astro.build/en/guides/testing/).
+Ready-made: `astro`. Each check was tested with a planted mistake. [Official page](https://docs.astro.build/en/guides/testing/).
 
 | The question | Tool | Made by | Why |
 |---|---|---|---|
@@ -185,11 +201,11 @@ Tested in a ready-made set. [Official page](https://docs.astro.build/en/guides/t
 
 ### Vue
 
-Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https://vuejs.org/guide/scaling-up/testing.html).
+Tried on 2027-01-01 in a small project, with planted mistakes. Playwright and axe were tried on other sites. [Official page](https://vuejs.org/guide/scaling-up/testing.html).
 
 | The question | Tool | Made by | Why |
 |---|---|---|---|
-| Is the code tidy? | [Vue's ESLint rules](https://eslint.vuejs.org/) | the Vue team | Catches mistakes in .vue files |
+| Is the code tidy? | [Vue's ESLint rules](https://eslint.vuejs.org/) | the Vue team | Catches mistakes in .vue files. Let its warnings count too: one is a visitor's text shown as page code |
 | Is every value the right kind? | [vue-tsc](https://vuejs.org/guide/typescript/overview.html) | the Vue team | Reads the .vue files, which plain TypeScript can't |
 | Does it still work? | [Vue Test Utils](https://test-utils.vuejs.org/) | the Vue team | Tests one part of the screen |
 | Do the screens work? | [Playwright](https://playwright.dev/) | Microsoft | Clicks through the screens in a real browser |
@@ -250,6 +266,8 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 | Is the code safe? | [semgrep](https://semgrep.dev/) | Semgrep Inc. | Has a rule set just for Express |
 | Is it fast? | [autocannon](https://www.npmjs.com/package/autocannon) | Matteo Collina | Measures how fast the server answers when it is busy |
 
+**semgrep:** Use its default set (p/default). Its small sets for one language missed most of the security holes tried on them on 2027-01-01. For JavaScript and TypeScript, add the playbook's own rules: `.semgrep/safety.yml` in a ready-made set.
+
 ### Fastify
 
 Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https://fastify.dev/docs/latest/Guides/Testing/).
@@ -260,6 +278,8 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 | Is the code safe? | [semgrep](https://semgrep.dev/) | Semgrep Inc. | Finds common unsafe patterns |
 | Is it fast? | [autocannon](https://www.npmjs.com/package/autocannon) | Matteo Collina | Measures how fast the server answers when it is busy |
 
+**semgrep:** Use its default set (p/default). Its small sets for one language missed most of the security holes tried on them on 2027-01-01. For JavaScript and TypeScript, add the playbook's own rules: `.semgrep/safety.yml` in a ready-made set.
+
 ### Hono
 
 Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https://hono.dev/docs/guides/testing).
@@ -269,6 +289,8 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 | Does it still work? | [Vitest](https://vitest.dev/) | the Vitest team | Hono can call its own addresses in a test, so nothing else is needed |
 | Is the code safe? | [semgrep](https://semgrep.dev/) | Semgrep Inc. | Finds common unsafe patterns |
 | Is it fast? | [autocannon](https://www.npmjs.com/package/autocannon) | Matteo Collina | Measures how fast the server answers when it is busy |
+
+**semgrep:** Use its default set (p/default). Its small sets for one language missed most of the security holes tried on them on 2027-01-01. For JavaScript and TypeScript, add the playbook's own rules: `.semgrep/safety.yml` in a ready-made set.
 
 ### NestJS
 
@@ -281,9 +303,11 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 | Is the code safe? | [semgrep](https://semgrep.dev/) | Semgrep Inc. | Finds common unsafe patterns |
 | Is it fast? | [autocannon](https://www.npmjs.com/package/autocannon) | Matteo Collina | Measures how fast the server answers when it is busy |
 
+**semgrep:** Use its default set (p/default). Its small sets for one language missed most of the security holes tried on them on 2027-01-01. For JavaScript and TypeScript, add the playbook's own rules: `.semgrep/safety.yml` in a ready-made set.
+
 ### FastAPI
 
-Tested in a ready-made set. [Official page](https://fastapi.tiangolo.com/tutorial/testing/).
+Ready-made: `python-service`. Each check was tested with a planted mistake. [Official page](https://fastapi.tiangolo.com/tutorial/testing/).
 
 | The question | Tool | Made by | Why |
 |---|---|---|---|
@@ -301,14 +325,18 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 | Does it still work? | [pytest-django](https://pypi.org/project/pytest-django/) | the pytest-dev community | Tests with a database that is thrown away afterwards |
 | Is the code safe? | [semgrep](https://semgrep.dev/) | Semgrep Inc. | Has a rule set just for Django |
 
+**semgrep:** Use its default set (p/default). Its small sets for one language missed most of the security holes tried on them on 2027-01-01. For JavaScript and TypeScript, add the playbook's own rules: `.semgrep/safety.yml` in a ready-made set.
+
 ### Flask
 
-Tested in a ready-made set. [Official page](https://flask.palletsprojects.com/en/stable/testing/).
+Ready-made: `python-service`. Each check was tested with a planted mistake. [Official page](https://flask.palletsprojects.com/en/stable/testing/).
 
 | The question | Tool | Made by | Why |
 |---|---|---|---|
 | Does it still work? | [Flask's test client](https://flask.palletsprojects.com/en/stable/testing/) | the Pallets team | Calls each address and checks the answer |
 | Is the code safe? | [semgrep](https://semgrep.dev/) | Semgrep Inc. | Has a rule set just for Flask |
+
+**semgrep:** Use its default set (p/default). Its small sets for one language missed most of the security holes tried on them on 2027-01-01. For JavaScript and TypeScript, add the playbook's own rules: `.semgrep/safety.yml` in a ready-made set.
 
 ## Data
 
@@ -321,9 +349,11 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 | Is the code tidy? | [SQLFluff](https://docs.sqlfluff.com/en/stable/) | the SQLFluff community | Keeps the database code readable and finds mistakes |
 | Is the code safe? | [semgrep](https://semgrep.dev/) | Semgrep Inc. | Has a rule set for the trick of sneaking commands into a database question |
 
+**semgrep:** Use its default set (p/default). Its small sets for one language missed most of the security holes tried on them on 2027-01-01. For JavaScript and TypeScript, add the playbook's own rules: `.semgrep/safety.yml` in a ready-made set.
+
 ### Postgres
 
-Tested in a ready-made set. [Official page](https://www.postgresql.org/docs/).
+Ready-made: `typescript-service`. Each check was tested with a planted mistake. [Official page](https://www.postgresql.org/docs/).
 
 | The question | Tool | Made by | Why |
 |---|---|---|---|
@@ -380,9 +410,11 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 | Is the code tidy? | [Docker's build checks](https://docs.docker.com/build/checks/) | Docker | Comes with Docker, and finds mistakes in the recipe |
 | Is the code safe? | [semgrep](https://semgrep.dev/) | Semgrep Inc. | Has a small rule set for Docker files |
 
+**semgrep:** Use its default set (p/default). Its small sets for one language missed most of the security holes tried on them on 2027-01-01. For JavaScript and TypeScript, add the playbook's own rules: `.semgrep/safety.yml` in a ready-made set.
+
 ### GitHub Actions
 
-Tested in a ready-made set. [Official page](https://docs.zizmor.sh/).
+Ready-made: `common`. Each check was tested with a planted mistake. [Official page](https://docs.zizmor.sh/).
 
 | The question | Tool | Made by | Why |
 |---|---|---|---|

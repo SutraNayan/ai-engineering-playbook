@@ -249,11 +249,12 @@ found_by = ["Vue", "vue"]
 ready = ""
 link = "https://vuejs.org/guide/scaling-up/testing.html"
 looked_up = "2027-01-01"
+tried = "Tried on 2027-01-01 in a small project, with planted mistakes. Playwright and axe were tried on other sites"
 
 [[technology.check]]
 question = "CQ-1"
 tool = "Vue's ESLint rules"
-why = "Catches mistakes in .vue files"
+why = "Catches mistakes in .vue files. Let its warnings count too: one is a visitor's text shown as page code"
 
 [[technology.check]]
 question = "CQ-3"
@@ -541,6 +542,7 @@ found_by = ["Go"]
 ready = ""
 link = "https://go.dev/doc/"
 looked_up = "2027-01-01"
+tried = "Tried on 2027-01-01 in a small project, with a planted mistake for each kind of check"
 
 [[technology.check]]
 question = "CQ-1"

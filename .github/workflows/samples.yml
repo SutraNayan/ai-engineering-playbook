@@ -1,10 +1,10 @@
 # Sample projects: proof that the templates and profiles make projects that pass
 # their own checks.
 #
-# tests/test_samples.py builds three projects with `playbook init`, each in a
-# temporary folder: a small Python service; a full Python service with a TypeScript
-# web app (two languages in one project); and a full TypeScript web app (one
-# language). Each gets a first commit, then runs its own scripts/setup --ci,
+# tests/test_samples.py builds projects with `playbook init`, each in a temporary
+# folder: a small Python service; a full Python service with a TypeScript web app (two
+# languages in one project); a full TypeScript web app; and a small and a full project
+# from each of the other sets. They run in five jobs at once. Each gets a first commit, then runs its own scripts/setup --ci,
 # scripts/check --all and structure check. The samples are slow, so the ci workflow
 # skips them; this one runs them weekly, when a release tag (v1.2.0 and so on) is
 # pushed, and by hand from the Actions tab.
@@ -28,7 +28,12 @@ permissions:
 jobs:
   samples:
     runs-on: ubuntu-latest
-    # A cold run installs every tool the profiles name, three times over.
+    strategy:
+      # One set that breaks must not hide the others.
+      fail-fast: false
+      matrix:
+        sets: [first, nextjs, astro, javascript, service]
+    # A cold run installs every tool the profiles name, for each project.
     timeout-minutes: 60
     steps:
       # actions/checkout v7.0.1, from https://github.com/actions/checkout/releases/tag/v7.0.1
@@ -62,5 +67,12 @@ jobs:
           rm -f "${tarball}"
           echo "${RUNNER_TEMP}/bin" >> "${GITHUB_PATH}"
       - run: uv sync
-      - name: Build and check the three sample projects
-        run: uv run pytest -m slow -k sample -rP
+      - name: Build and check the sample projects
+        env:
+          SETS: ${{ matrix.sets }}
+        run: |
+          case "$SETS" in
+            first) which='not nextjs and not astro and not javascript and not service' ;;
+            *) which="$SETS" ;;
+          esac
+          uv run pytest -m slow -k "sample and ($which)" -rP

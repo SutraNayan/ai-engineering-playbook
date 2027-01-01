@@ -17,7 +17,7 @@ The owner may not write code. For everything their project uses, they should be 
 Get the playbook:
 
 ```bash
-tmp="$(mktemp -d)" && git clone --quiet --depth 1 --branch v1.4.0 https://github.com/SutraNayan/ai-engineering-playbook.git "$tmp" && echo "$tmp"
+tmp="$(mktemp -d)" && git clone --quiet --depth 1 --branch v1.5.0 https://github.com/SutraNayan/ai-engineering-playbook.git "$tmp" && echo "$tmp"
 ```
 
 Below, `<playbook>` is the folder it prints. If the clone fails, show the owner git's message and stop.

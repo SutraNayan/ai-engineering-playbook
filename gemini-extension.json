@@ -1,5 +1,5 @@
 {
   "name": "engineering-playbook",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "The engineering playbook's skills and commands: start a project, audit a repo, review a change, and merge a pull request after the owner says merge."
 }

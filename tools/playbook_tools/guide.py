@@ -48,6 +48,7 @@ class Tool:
     link: str
     packages: tuple[str, ...]
     looked_up: str
+    note: str = ""
 
 
 @dataclass(frozen=True)
@@ -71,6 +72,7 @@ class Technology:
     looked_up: str
     gap: str
     checks: tuple[Check, ...]
+    tried: str = ""
 
 
 @dataclass(frozen=True)
@@ -103,6 +105,7 @@ def load_guide(root: Path) -> Guide:
             _text(raw, "link"),
             _texts(raw, "packages"),
             _text(raw, "looked_up"),
+            _text(raw, "note"),
         )
         for raw in _tables(folder / "tools.toml", "tool")
     ]
@@ -119,6 +122,7 @@ def load_guide(root: Path) -> Guide:
                 Check(_text(c, "question"), _text(c, "tool"), _text(c, "why"))
                 for c in cast(list[dict[str, object]], raw.get("check", []))
             ),
+            _text(raw, "tried"),
         )
         for raw in _tables(folder / "technologies.toml", "technology")
     ]
@@ -191,12 +195,18 @@ def check_table(guide: Guide, tech: Technology) -> list[str]:
         lines.append(
             f"| {ASKS[check.question]} | [{tool.name}]({tool.link}) | {tool.maker} | {check.why} |"
         )
+    notes = {check.tool: guide.tools[check.tool].note for check in tech.checks}
+    for name, note in notes.items():
+        if note:
+            lines += ["", f"**{name}:** {note}."]
     return lines
 
 
 def _tested(tech: Technology) -> str:
     if tech.ready:
-        return "Tested in a ready-made set."
+        return f"Ready-made: `{tech.ready}`. Each check was tested with a planted mistake."
+    if tech.tried:
+        return f"{tech.tried}."
     return f"Looked up on {tech.looked_up}, not tested by the playbook yet."
 
 

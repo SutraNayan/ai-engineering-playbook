@@ -39,7 +39,6 @@ from test_init import confirm_lanes
 ROOT = generated.find_root()
 WORKFLOW = ROOT / ".github" / "workflows" / "samples.yml"
 PINNED_USES = re.compile(r"^\s*-?\s*uses: [\w.-]+/[\w./-]+@[0-9a-f]{40} # v\d\S*$")
-SAMPLES_COMMAND = "uv run pytest -m slow -k sample"
 FIRST_COMMIT = "feat: start the project from the playbook\n\nBuilt-with: claude\n"
 # The checks scripts/check runs itself, whatever the profiles are.
 KIT_CHECKS = ("CQ-5", "EN-7", "SE-6", "RE-7", "CQ-7", "SE-1")
@@ -794,6 +793,19 @@ def samples_workflow() -> dict[Any, Any]:
     return cast(dict[Any, Any], data)
 
 
+def slow_samples(which: str) -> list[str]:
+    """The slow tests of this file that `-k which` picks."""
+    done = subprocess.run(  # noqa: S603 (fixed arguments)
+        [sys.executable, "-m", "pytest", "-m", "slow", "-k", which, "--collect-only", "-q"]
+        + ["--no-cov", "tests/test_samples.py"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return sorted(line for line in done.stdout.splitlines() if "::" in line)
+
+
 def test_samples_workflow_triggers_pins_and_runs_the_slow_samples() -> None:
     flow = samples_workflow()
     # YAML 1.1 reads the key `on` as true.
@@ -816,7 +828,21 @@ def test_samples_workflow_triggers_pins_and_runs_the_slow_samples() -> None:
         for job in jobs.values()
         for step in cast(list[dict[str, Any]], job["steps"])
     ]
-    assert any(run.startswith(SAMPLES_COMMAND) for run in runs), runs
+    (run,) = [run for run in runs if "pytest" in run]
+    everything = slow_samples("sample")
+    shared: list[str] = []
+    for name in jobs["samples"]["strategy"]["matrix"]["sets"]:
+        # The workflow's own lines say which tests this job runs.
+        script = run.replace("uv run pytest -m slow -k", "printf '%s' ").split(" -rP")[0]
+        done = subprocess.run(  # noqa: S603 (fixed arguments)
+            ["bash", "-c", script],  # noqa: S607 (bash, found on PATH)
+            env={**os.environ, "SETS": name},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        shared += slow_samples(done.stdout)
+    assert sorted(shared) == everything, "each sample test runs in exactly one job"
     for job in jobs.values():
         assert 0 < job["timeout-minutes"] <= 120
 
