@@ -78,8 +78,15 @@ copy_skills() {
 # claude_code ARGUMENTS: run Claude Code in an empty folder. Run in a project, it would also see,
 # and could change, that project's own settings.
 claude_code() {
-  (cd "$tmp/empty" && claude "$@" </dev/null)
+  (cd "$tmp/empty" && "$claude_program" "$@" </dev/null)
 }
+
+# Where Claude Code is, as a full path: it runs in another folder, where "./bin/claude" is not.
+claude_program=$(command -v claude 2>/dev/null) || claude_program=""
+case "$claude_program" in
+  '' | /*) ;;
+  *) claude_program="$PWD/$claude_program" ;;
+esac
 
 # market_source: say where Claude Code gets the playbook from: "none", "ours", "locked" (ours,
 # at one version), "unknown" (Claude Code gave no answer this script can read), or the other

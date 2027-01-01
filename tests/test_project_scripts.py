@@ -201,6 +201,17 @@ def test_check_report_lists_every_step(tmp_path: Path) -> None:
     assert ".check-report/" in (project / ".gitignore").read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize(("code", "explained"), [(1, False), (2, True), (7, True)])
+def test_check_says_when_semgrep_could_not_work(tmp_path: Path, code: int, explained: bool) -> None:
+    """semgrep gives 1 for a finding. When it can't work it gives another number, and no words."""
+    project = make_project(tmp_path)
+    line = f"SE-2\tsemgrep\tevery\t\tsemgrep() {{ return {code}; }}; semgrep\n"
+    (project / ".playbook" / "checks.tsv").write_text(line, encoding="utf-8")
+    result = run(project, "check", environment(tmp_path))
+    assert "FAIL SE-2 semgrep" in result.stdout
+    assert ("says nothing about your code" in result.stdout) is explained
+
+
 def test_check_names_features_with_no_tests_though_the_step_passed(tmp_path: Path) -> None:
     project = make_project(tmp_path)
     env = environment(tmp_path)

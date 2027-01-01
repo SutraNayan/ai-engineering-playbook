@@ -45,6 +45,18 @@ SCORING = {
 # A package with known holes that are rated high: https://github.com/advisories/GHSA-35jh-r3h4-6jhm
 OLD_PACKAGE = ("npm", "install", "--package-lock-only", "--save-exact", "lodash@4.17.15")
 
+WRONG_ANSWER = Mistake(
+    "RE-2",
+    "a rule that gives the wrong answer",
+    "1 failed",
+    {
+        "web/src/core/price.ts": "export const total = (a: number, b: number) => a - b;\n",
+        "web/tests/price.test.ts": 'import { expect, test } from "vitest";\n'
+        'import { total } from "../src/core/price";\n\n'
+        'test("total", () => {\n  expect(total(1, 2)).toBe(3);\n});\n',
+    },
+)
+
 # What the sets for a TypeScript project share: the code in web/src has the same folders.
 TYPESCRIPT = (
     Mistake(
@@ -293,17 +305,7 @@ ASTRO = (
         "ts(2322)",
         astro_page('import { Welcome } from "../welcome";', "<Welcome name={3} />"),
     ),
-    Mistake(
-        "RE-2",
-        "a rule that gives the wrong answer",
-        "1 failed",
-        {
-            "web/src/core/price.ts": "export const total = (a: number, b: number) => a - b;\n",
-            "web/tests/price.test.ts": 'import { expect, test } from "vitest";\n'
-            'import { total } from "../src/core/price";\n\n'
-            'test("total", () => {\n  expect(total(1, 2)).toBe(3);\n});\n',
-        },
-    ),
+    WRONG_ANSWER,
     Mistake("RE-4", "a home page without its heading", "the home screen opens", swaps=NO_HEADING),
     Mistake(
         "AC-1",
@@ -485,6 +487,24 @@ JAVASCRIPT = (
 )
 
 
+TYPESCRIPT_WEB = (
+    *TYPESCRIPT,
+    Mistake(
+        "CQ-1",
+        "a value that is never used",
+        "no-unused-vars",
+        {"web/src/core/unused.ts": "const forgotten = 1;\nexport {};\n"},
+    ),
+    Mistake(
+        "CQ-3",
+        "a text where a number belongs",
+        "TS2322",
+        {"web/src/core/price.ts": 'export const price: number = "1";\n'},
+    ),
+    WRONG_ANSWER,
+)
+
+
 def on_a_server(mistake: Mistake) -> Mistake:
     """The same mistake in `server/`, where an import names the file with its ending."""
 
@@ -562,6 +582,7 @@ MISTAKES: dict[str, tuple[Mistake, ...]] = {
     "javascript-site": JAVASCRIPT,
     "nextjs": NEXTJS,
     "typescript-service": SERVICE,
+    "typescript-web": TYPESCRIPT_WEB,
 }
 
 

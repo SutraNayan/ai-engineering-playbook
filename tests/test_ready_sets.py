@@ -1,4 +1,4 @@
-"""Tests for the ready-made sets of release 1.5.0. They need no network and install nothing;
+"""Tests for the ready-made sets proven in release 1.5.0. They need no network and install nothing;
 `test_samples.py` builds real projects from the sets and proves every check."""
 
 import json
@@ -20,7 +20,7 @@ LANGUAGES = ROOT / "profiles" / "language"
 QUESTIONS = load_questions(ROOT / "playbook" / "questions.toml")
 SETS = sorted(MISTAKES)
 WEB = ("astro", "javascript-site", "nextjs")
-FOLDER = {**dict.fromkeys(WEB, "web"), "typescript-service": "server"}
+FOLDER = {**dict.fromkeys([*WEB, "typescript-web"], "web"), "typescript-service": "server"}
 TYPESCRIPT = load_profile(LANGUAGES / "typescript-web")
 # Files that say the same in every set that has them: change one, change them all.
 SAME = (

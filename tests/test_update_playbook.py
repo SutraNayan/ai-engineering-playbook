@@ -156,6 +156,15 @@ def computer(tmp_path: Path) -> Computer:
     return Computer(tmp_path)
 
 
+def test_claude_code_is_found_by_a_path_that_starts_here(computer: Computer) -> None:
+    """A PATH may hold `bin` or `.`: Claude Code is called from another folder."""
+    (computer.home / "bin").symlink_to(computer.home.parent / "bin")
+    computer.env["PATH"] = "bin:/usr/bin:/bin"
+    code, out, err = computer.run()
+    assert (code, err) == (0, "")
+    assert "OK  Claude Code: plugin 1.0.0." in out
+
+
 def test_first_run_installs_everything(computer: Computer) -> None:
     code, out, err = computer.run()
     assert (code, err) == (0, "")

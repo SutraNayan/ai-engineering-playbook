@@ -326,7 +326,7 @@ def test_typescript_web_thresholds_schedule_and_hooks() -> None:
     assert ts.answers["RE-3"].threshold == profiles.Threshold(60, "min", "% mutants killed")
     assert "${RE-3}" in (ts.answers["RE-3"].command or "")
     assert ts.answers["PE-1"].gap == "budgets are set per product type"
-    assert "p/typescript" in (ts.answers["SE-2"].command or "")
+    assert "p/default --config .semgrep/safety.yml" in (ts.answers["SE-2"].command or "")
     assert {"CQ-1", "CQ-3"} <= set(ts.precommit)
     assert all(a.workdir == "web" for a in ts.answers.values() if a.gap is None)
     assert ts.code_roots == ("web/src",)
@@ -1385,7 +1385,7 @@ def test_typescript_profile_answers_new_questions() -> None:
     for qid in ("CQ-8", "CQ-9"):
         assert typescript.answers[qid].publisher == typescript.answers["CQ-6"].publisher
     assert_local_semgrep_publisher(
-        typescript.answers["SE-7"].publisher, typescript.answers["SE-2"].publisher, "p/typescript"
+        typescript.answers["SE-7"].publisher, typescript.answers["SE-2"].publisher, "p/default"
     )
     assert set(WEB_RAILS) <= set(typescript.guard_rails)
     # No language profile is left with a gap for the questions release 1.2.0 added.

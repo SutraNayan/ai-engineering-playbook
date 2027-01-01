@@ -97,7 +97,7 @@ These do the same by hand, for one kind of tool. You don't get the short command
   tmp="$(mktemp -d)" && git clone --quiet --depth 1 https://github.com/SutraNayan/ai-engineering-playbook.git "$tmp" && mkdir -p ~/.agents/skills && cp -R "$tmp/skills/start-a-project" "$tmp/skills/audit-a-project" "$tmp/skills/set-up-checks" ~/.agents/skills/
   ```
 
-  To update, run it again. To remove, delete `SKILL.md` in the folders `start-a-project`, `audit-a-project` and `set-up-checks` in `~/.agents/skills`, then each folder if nothing of yours is left in it.
+  To update, run it again. To remove, first run `ls -l ~/.agents/skills`: a name with an arrow after it is a link to somewhere else, not the playbook's, so leave it alone. For the others, delete `SKILL.md` in the folders `start-a-project`, `audit-a-project` and `set-up-checks` in `~/.agents/skills`, then each folder if nothing of yours is left in it.
 
 ## Gemini CLI sign-in
 
