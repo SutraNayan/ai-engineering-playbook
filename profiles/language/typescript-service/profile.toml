@@ -1,0 +1,240 @@
+# The profile for a back end in TypeScript, in one folder, server/, with Postgres as its
+# database in a full project. It chooses no web framework: it starts with Node.js's own server.
+#
+# A small project gets one rules module and one settings module, no database, and runs only
+# CQ-1, CQ-3, RE-2 and SE-7. A full project gets four folders in src/, a folder for the
+# changes to the database, and every check below.
+#
+# Confirmed on 2027-01-01, against the pages and in runs with the versions pinned here:
+# - No build step: https://nodejs.org/api/typescript.html. Node.js runs the .ts files itself.
+#   It only takes the types out, so tsconfig.json has erasableSyntaxOnly, and an import names
+#   the file with its .ts.
+# - Database: https://pglite.dev/docs/api. Each test database starts empty, in memory, and
+#   makes every change in migrations/ first.
+# - Database changes: https://squawkhq.com/docs/rules. assume_in_transaction, in .squawk.toml,
+#   because each file runs as a whole or not at all.
+# - Speed: autocannon only measures. speed-check.mjs starts the server, calls each address in
+#   speed.json and compares latency.p97_5 with its limit. An answer that is an error fails too.
+# - TypeScript stays below 6.1: typescript-eslint asks for that.
+name = "typescript-service"
+kind = "language"
+summary = "README.md"
+requires = []
+
+code_roots = ["server/src"]
+
+setup = [
+  "cd server && if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi",
+]
+
+ci_setup = [
+  { uses = "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0", with = { node-version = "26" } },
+  "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2",
+]
+
+precommit = ["CQ-1", "CQ-3"]
+
+# The config files its checks read. A change that edits one is a careful change.
+guard_rails = [
+  "server/package.json",
+  "server/tsconfig.json",
+  "server/eslint.config.js",
+  "server/vitest.config.ts",
+  "server/stryker.config.json",
+  "server/.dependency-cruiser.json",
+  "server/depcruise-front-doors.json",
+  "server/depcruise-outside-packages.json",
+  "server/.semgrep/settings.yml",
+  "server/.semgrep/safety.yml",
+  "server/.squawk.toml",
+  "server/speed.json",
+  "server/speed-check.mjs",
+]
+
+[[files]]
+path = "files/shared"
+
+[[files]]
+path = "files/small"
+max_size = "small"
+
+[[files]]
+path = "files/full"
+min_size = "full"
+
+[[folder]]
+path = "server"
+holds = "The back end: its settings (package.json, tsconfig.json), its code and its tests"
+
+[[folder]]
+path = "server/src"
+holds = "The code: its rules in rules.ts and its settings in settings.ts"
+max_size = "small"
+
+[[folder]]
+path = "server/src"
+holds = "The code, in four folders: core, actions, adapters and api, and main.ts, which starts the server"
+min_size = "full"
+
+[[folder]]
+path = "server/src/core"
+holds = "The business rules, in plain TypeScript; imports nothing from adapters, actions or api"
+min_size = "full"
+
+[[folder]]
+path = "server/src/actions"
+holds = "What the server can do, one folder per action or group of actions"
+min_size = "full"
+
+[[folder]]
+path = "server/src/adapters"
+holds = "The database, outside services and npm packages, each in its own folder behind an interface in src/core/ports"
+min_size = "full"
+
+[[folder]]
+path = "server/src/api"
+holds = "The server's addresses: each reads the request, calls an action and answers"
+min_size = "full"
+
+[[folder]]
+path = "server/migrations"
+holds = "The changes to the database, one file each, in order"
+min_size = "full"
+
+[[folder]]
+path = "server/tests"
+holds = "The tests, named after the requirements they prove"
+
+[tools.node]
+publisher = "OpenJS Foundation's Node.js project, MIT licence; github.com/nodejs/node; v26 (Lithium) is the Active LTS since 2026-10-28, latest v26.14.0 (2026-11-30), per nodejs.org/dist/index.json and the nodejs/Release schedule; npm 10.9.9 comes with Node 22; checked 2026-12-08"
+
+[tools.setup-node]
+publisher = "GitHub (actions organisation), MIT licence; github.com/actions/setup-node; first commit 2019-08-03, 123 authors, latest release v7.2.0 (commit of 2026-12-01); usage figures not confirmed (GitHub's API was not reachable from here); checked 2026-12-08"
+
+[tools.setup-uv]
+publisher = "Astral (astral-sh organisation; most commits by Kevin Stillhammer), MIT licence; github.com/astral-sh/setup-uv; first commit 2024-08-23, latest release v10.4.2 (commit of 2026-12-02); usage figures not confirmed (GitHub's API was not reachable from here); checked 2026-12-08"
+
+[answers.CQ-1]
+tool = "Prettier and ESLint"
+command = "node_modules/.bin/prettier --check . && node_modules/.bin/eslint --max-warnings 0 --rule '{\"@typescript-eslint/naming-convention\": \"off\", \"complexity\": \"off\"}' ."
+workdir = "server"
+publisher = "Prettier: the Prettier team (most commits by fisker Cheung; 874 authors), MIT licence; github.com/prettier/prettier; first commit 2016-11-29, on npm since 2017-01-10, pinned 3.10.2 (2026-12-03, the latest), last commit 2026-12-08, about 793 million downloads last month;  ESLint: the ESLint team (OpenJS Foundation project), MIT licence; github.com/eslint/eslint; on npm since 2013-07-04, pinned 10.16.0 (2026-11-27, the latest) with @eslint/js 10.0.1, about 877 million downloads last month; typescript-eslint as in CQ-2; checked 2026-12-08"
+
+[answers.CQ-2]
+tool = "ESLint, typescript-eslint's naming-convention rule"
+command = "node --input-type=module -e \"import { ESLint } from 'eslint'; const eslint = new ESLint({ ruleFilter: ({ ruleId }) => ruleId === '@typescript-eslint/naming-convention' }); const results = await eslint.lintFiles(['.']); console.log((await eslint.loadFormatter('stylish')).format(results)); process.exitCode = ESLint.getErrorResults(results).length > 0 ? 1 : 0;\""
+workdir = "server"
+publisher = "typescript-eslint team (Brad Zacher, James Henry and Josh Goldberg made most commits; 875 authors), MIT licence; github.com/typescript-eslint/typescript-eslint; first commit 2019-01-13, the typescript-eslint package on npm since 2019-08-13, pinned 8.75.0 (2026-12-07, the latest), last commit 2026-12-08, about 500 million downloads last month; runs inside ESLint (see CQ-1); checked 2026-12-08"
+
+[answers.CQ-3]
+tool = "TypeScript compiler (tsc), strict mode"
+command = "node_modules/.bin/tsc -p ."
+workdir = "server"
+publisher = "Microsoft, Apache-2.0 licence; github.com/microsoft/TypeScript; on npm since 2012-10-01, pinned 6.0.3 (2026-04-16; 7.0.2 of 2026-07-08 is newer but typescript-eslint 8.75.0 supports below 6.1.0 only), about 1.8 billion downloads last month; @types/node, what TypeScript knows about Node.js: the DefinitelyTyped community, published by Microsoft, MIT; checked 2027-01-01"
+
+[answers.CQ-4]
+tool = "ESLint, complexity rule"
+command = "node --input-type=module -e \"import { ESLint } from 'eslint'; const eslint = new ESLint({ overrideConfig: { rules: { complexity: ['error', ${CQ-4}] } }, ruleFilter: ({ ruleId }) => ruleId === 'complexity' }); const results = await eslint.lintFiles(['.']); console.log((await eslint.loadFormatter('stylish')).format(results)); process.exitCode = ESLint.getErrorResults(results).length > 0 ? 1 : 0;\""
+workdir = "server"
+publisher = "The ESLint team (OpenJS Foundation project), MIT licence; github.com/eslint/eslint; on npm since 2013-07-04, pinned 10.16.0 (2026-11-27, the latest), about 877 million downloads last month; checked 2026-12-08"
+threshold = { value = 10, direction = "max", unit = "complexity per function" }
+
+[answers.CQ-6]
+tool = "dependency-cruiser"
+command = "node_modules/.bin/depcruise src"
+workdir = "server"
+publisher = "Sander Verweij (author and main maintainer, about 2,400 of the commits under two names; 67 authors), MIT licence; github.com/sverweij/dependency-cruiser; first commit 2016-11-17, on npm since 2016-11-20, pinned 18.9.0 (2026-11-22, the latest), last commit 2026-12-07, about 40.6 million downloads last month; checked 2026-12-08"
+
+[answers.CQ-8]
+tool = "dependency-cruiser, front-doors rules (depcruise-front-doors.json)"
+command = "node_modules/.bin/depcruise src --config depcruise-front-doors.json"
+workdir = "server"
+publisher = "Sander Verweij (author and main maintainer, about 2,400 of the commits under two names; 67 authors), MIT licence; github.com/sverweij/dependency-cruiser; first commit 2016-11-17, on npm since 2016-11-20, pinned 18.9.0 (2026-11-22, the latest), last commit 2026-12-07, about 40.6 million downloads last month; checked 2026-12-08"
+
+[answers.CQ-9]
+tool = "dependency-cruiser, outside-packages rules (depcruise-outside-packages.json)"
+command = "node_modules/.bin/depcruise src --config depcruise-outside-packages.json"
+workdir = "server"
+publisher = "Sander Verweij (author and main maintainer, about 2,400 of the commits under two names; 67 authors), MIT licence; github.com/sverweij/dependency-cruiser; first commit 2016-11-17, on npm since 2016-11-20, pinned 18.9.0 (2026-11-22, the latest), last commit 2026-12-07, about 40.6 million downloads last month; checked 2026-12-08"
+
+[answers.RE-2]
+tool = "Vitest with its v8 coverage, and a Postgres in memory (PGlite)"
+command = "node_modules/.bin/vitest run --coverage --coverage.thresholds.lines=${RE-2}"
+workdir = "server"
+publisher = "The Vitest team (npm maintainers include Anthony Fu, Ari Perkkiö and Evan You), MIT licence; github.com/vitest-dev/vitest; vitest on npm since 2021-12-03 and @vitest/coverage-v8 since 2023-06-06, both pinned 5.1.2 (2026-11-25, the latest), about 793 million and 276 million downloads last month; PGlite: Electric, a database company, Apache-2.0 licence; github.com/electric-sql/pglite; on npm since 2024-02-22, pinned 0.6.4 (2026-12-21, the latest), about 211 million downloads last month; a real Postgres built to run inside the tests, one connection at a time; checked 2027-01-01"
+threshold = { value = 80, direction = "min", unit = "% lines" }
+
+[answers.RE-3]
+tool = "Stryker, on the core"
+command = "node_modules/.bin/stryker run && node -e \"const report = JSON.parse(require('node:fs').readFileSync('reports/mutation/mutation.json', 'utf8')); const states = Object.values(report.files).flatMap((file) => file.mutants.map((mutant) => mutant.status)); const count = (...names) => states.filter((state) => names.includes(state)).length; const caught = count('Killed', 'Timeout'); const valid = caught + count('Survived', 'NoCoverage'); if (valid === 0) { console.log('RE-3 passes without a score: src/core has no code to change yet, so Stryker made no mutants'); } else { const score = (100 * caught) / valid; console.log('mutation score: ' + score.toFixed(0) + '% of ' + valid + ' mutants caught; pass mark ${RE-3}%'); process.exitCode = score < ${RE-3} ? 1 : 0; }\""
+workdir = "server"
+schedule = "weekly"
+publisher = "The Stryker Mutator team (most commits by Nico Jansen, 1,159 besides the bots; 165 authors), Apache-2.0 licence; github.com/stryker-mutator/stryker-js; first commit 2016-02-16, @stryker-mutator/core on npm since 2019-02-13, @stryker-mutator/core and vitest-runner pinned 10.1.1 (2026-10-23, the latest), last commit 2026-12-04, about 32 million and 22 million downloads last month; checked 2026-12-08"
+threshold = { value = 60, direction = "min", unit = "% mutants killed" }
+
+[answers.RE-6]
+tool = "playbook_check.py swap-tests"
+command = "../scripts/py ../scripts/playbook_check.py swap-tests --adapters src/adapters --tests tests/swap --kind typescript"
+workdir = "server"
+publisher = "The engineering playbook's own checker, scripts/playbook_check.py, copied into every project; standard library only, no outside package; checked 2026-12-26"
+
+[answers.SE-2]
+tool = "semgrep, with the project's own safety rules too, and Squawk for database changes"
+command = "uvx semgrep@1.188.0 scan --config p/default --config .semgrep/safety.yml --error --metrics=off --quiet src && if ls migrations/*.sql >/dev/null 2>&1; then node_modules/.bin/squawk migrations/*.sql; else echo 'no database changes yet'; fi"
+workdir = "server"
+publisher = "Semgrep Inc., LGPL-2.1 licence; github.com/semgrep/semgrep; on PyPI since 2020-05-06, latest release 1.188.0 (2026-12-02), about 24 million downloads last month (pypistats.org); the p/default rules come from Semgrep's registry at semgrep.dev; the rules in .semgrep/safety.yml are the playbook's own. Squawk: the Squawk team (Steve Dignam and Christopher Dignam), Apache-2.0 or MIT licence; github.com/sbdchd/squawk; on npm since 2020-06-15, pinned 2.77.0 (2026-12-24, the latest), about 11.7 million downloads last month; checked 2027-01-01"
+
+[answers.SE-7]
+tool = "semgrep, settings rule (.semgrep/settings.yml)"
+command = "uvx semgrep@1.188.0 scan --config .semgrep/settings.yml --error --metrics=off --quiet src"
+workdir = "server"
+publisher = "Semgrep Inc., LGPL-2.1 licence; github.com/semgrep/semgrep; on PyPI since 2020-05-06, latest release 1.188.0 (2026-12-02), about 24 million downloads last month (pypistats.org); its one rule is the project's own .semgrep/settings.yml, so no rules are downloaded; checked 2026-12-08"
+
+[answers.SE-3]
+tool = "npm audit"
+command = "npm audit --omit=dev && npm audit --audit-level=high"
+workdir = "server"
+publisher = "npm, owned by GitHub (a Microsoft company), Artistic-2.0 licence; github.com/npm/cli; the audit command reads GitHub's advisory database; npm 10.9.9 comes with Node 22; checked 2026-12-08"
+
+[answers.PE-1]
+tool = "autocannon, with the limits in speed.json"
+command = "node speed-check.mjs"
+workdir = "server"
+min_size = "full"
+publisher = "Matteo Collina, a Node.js developer, MIT licence; github.com/mcollina/autocannon; on npm since 2016-03-31, pinned 9.0.0 (2026-11-06, the latest), about 4.3 million downloads last month; it only measures, speed-check.mjs compares the result with the limits; checked 2027-01-01"
+
+# The lines this profile adds to docs/libraries.md (EN-8), in plain words.
+[[library]]
+names = ["TypeScript", "JavaScript", "typescript"]
+does = "The language of the server, and of the tools' settings files"
+checked_by = "Prettier, ESLint, TypeScript's own check and Vitest"
+why = "To catch messy code, mixed-up values and a feature that stops working"
+max_size = "small"
+
+[[library]]
+names = ["TypeScript", "JavaScript", "typescript"]
+does = "The language of the server, and of the tools' settings files"
+checked_by = "Prettier, ESLint, TypeScript's own check, Vitest, semgrep, dependency-cruiser and Stryker"
+why = "To catch messy code, mixed-up values, broken features, unsafe code, parts that get tangled, and tests that notice nothing"
+min_size = "full"
+
+[[library]]
+names = ["SQL", "Postgres"]
+does = "Keeps the data"
+checked_by = "PGlite in the tests, Squawk and semgrep"
+why = "To catch a question that is wrong or unsafe, and a change that would lock people out or lose data"
+min_size = "full"
+
+[[library]]
+names = ["eslint", "@eslint/js", "typescript-eslint", "prettier", "vitest", "@vitest/coverage-v8", "@types/node"]
+does = "The tools that do the checking"
+checked_by = "Nothing more"
+why = "They run on your computer and on GitHub, never on the server"
+max_size = "small"
+
+[[library]]
+names = ["eslint", "@eslint/js", "typescript-eslint", "prettier", "vitest", "@vitest/coverage-v8", "@types/node", "@electric-sql/pglite", "squawk-cli", "autocannon", "dependency-cruiser", "@stryker-mutator/core", "@stryker-mutator/vitest-runner"]
+does = "The tools that do the checking"
+checked_by = "npm audit"
+why = "Other people wrote them, so they can have known security holes too"
+min_size = "full"

@@ -88,6 +88,8 @@ SAMPLES = (
     Sample("full-astro", "Studio Site", "full", ("astro",), (), ()),
     Sample("small-javascript", "Lead Notes", "small", ("javascript-site",), (), ()),
     Sample("full-javascript", "Studio Site", "full", ("javascript-site",), (), ()),
+    Sample("small-service", "Lead Notes", "small", ("typescript-service",), (), ()),
+    Sample("full-service", "Orders Desk", "full", ("typescript-service",), (), ()),
 )
 
 
@@ -263,6 +265,7 @@ EARLY_EXITS = {
     "nextjs": ("web/tests/zz-stops-early.test.ts", "process.exit(0);\n"),
     "astro": ("web/tests/zz-stops-early.test.ts", "process.exit(0);\n"),
     "javascript-site": ("web/tests/zz-stops-early.test.js", "process.exit(0);\n"),
+    "typescript-service": ("server/tests/zz-stops-early.test.ts", "process.exit(0);\n"),
 }
 # The checks each such file must make fail (ruling R39), by question ID and tool.
 EARLY_EXIT_FAILS = {
@@ -272,6 +275,9 @@ EARLY_EXIT_FAILS = {
     "nextjs": (("RE-2", "Vitest with its v8 coverage, and Testing Library"),),
     "astro": (("RE-2", "Vitest with its v8 coverage"),),
     "javascript-site": (("RE-2", "Vitest with its v8 coverage, in jsdom"),),
+    "typescript-service": (
+        ("RE-2", "Vitest with its v8 coverage, and a Postgres in memory (PGlite)"),
+    ),
 }
 STOPPED = ": the test run stopped before it finished"
 

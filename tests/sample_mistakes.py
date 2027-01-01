@@ -6,9 +6,10 @@ runs them; this module holds only the mistakes and the way to plant them.
 """
 
 import random
+import re
 import subprocess
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 
@@ -17,7 +18,7 @@ class Mistake:
     """Files that break one rule. `shows` is what the failing check must print about it.
 
     `files` are written whole. `swaps` change a file that is there: (path, old, new).
-    `command` runs in `web/` after them, for a mistake that only a tool can make.
+    `command` runs next to package.json after them, for a mistake that only a tool can make.
     """
 
     qid: str
@@ -483,10 +484,84 @@ JAVASCRIPT = (
     ),
 )
 
+
+def on_a_server(mistake: Mistake) -> Mistake:
+    """The same mistake in `server/`, where an import names the file with its ending."""
+
+    def named(found: re.Match[str]) -> str:
+        path = found[1]
+        return f'from "{path}/index.ts"' if path.endswith("settings") else f'from "{path}.ts"'
+
+    files = {
+        path.replace("web/", "server/").replace("/features/", "/actions/"): re.sub(
+            r'from "(\.[^"]*)"', named, text
+        )
+        for path, text in mistake.files.items()
+    }
+    return replace(mistake, files=files)
+
+
+SERVICE = (
+    *(on_a_server(mistake) for mistake in TYPESCRIPT),
+    Mistake(
+        "CQ-1",
+        "a value that is never used",
+        "no-unused-vars",
+        {"server/src/core/unused.ts": "const forgotten = 1;\nexport {};\n"},
+    ),
+    Mistake(
+        "CQ-3",
+        "a text where a number belongs",
+        "TS2322",
+        {"server/src/core/price.ts": 'export const price: number = "1";\n'},
+    ),
+    Mistake(
+        "RE-2",
+        "an address that stopped answering",
+        "the health address says the server works",
+        swaps=(("server/src/api/server.ts", 'request.url === "/health"', 'request.url === "/"'),),
+    ),
+    Mistake(
+        "RE-2",
+        "a database change that does not work",
+        "nowhere",
+        {"server/migrations/0001_wrong.sql": "alter table nowhere add column note text;\n"},
+    ),
+    Mistake(
+        "SE-2",
+        "a database change that loses data",
+        "ban-drop-column",
+        {
+            "server/migrations/0001_leads.sql": "create table leads (id bigint, email text);\n",
+            "server/migrations/0002_drop.sql": "set local lock_timeout = '2s';\n"
+            "set local statement_timeout = '30s';\n\nalter table leads drop column email;\n",
+        },
+    ),
+    Mistake(
+        "PE-1",
+        "an address that answers too slowly",
+        "/health answers within",
+        swaps=(
+            (
+                "server/src/api/server.ts",
+                "      answer(response, 200, { ok: true });",
+                "      setTimeout(() => answer(response, 200, { ok: true }), 400);",
+            ),
+        ),
+    ),
+    Mistake(
+        "PE-1",
+        "an address that answers with an error",
+        "errors: FAIL",
+        swaps=(("server/src/api/server.ts", "answer(response, 200,", "answer(response, 500,"),),
+    ),
+)
+
 MISTAKES: dict[str, tuple[Mistake, ...]] = {
     "astro": ASTRO,
     "javascript-site": JAVASCRIPT,
     "nextjs": NEXTJS,
+    "typescript-service": SERVICE,
 }
 
 
@@ -498,8 +573,9 @@ def plant_mistake(
     """Write `mistake` into `project`, run its check, put every file back; the exit code and
     everything the check printed."""
     touched = {*mistake.files, *(path for path, _, _ in mistake.swaps)}
+    folder = next(name for name in ("web", "server") if (project / name).is_dir())
     if mistake.command:
-        touched |= {"web/package.json", "web/package-lock.json"}
+        touched |= {f"{folder}/package.json", f"{folder}/package-lock.json"}
     before = {name: _read(project / name) for name in touched}
     try:
         for name, text in mistake.files.items():
@@ -510,7 +586,7 @@ def plant_mistake(
             assert text.count(old) == 1, (name, old)
             (project / name).write_text(text.replace(old, new), encoding="utf-8")
         if mistake.command:
-            subprocess.run(mistake.command, cwd=project / "web", check=True, capture_output=True)  # noqa: S603 (fixed arguments)
+            subprocess.run(mistake.command, cwd=project / folder, check=True, capture_output=True)  # noqa: S603 (fixed arguments)
         done = check(project, mistake.qid)
     finally:
         for name, text in before.items():

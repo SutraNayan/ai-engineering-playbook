@@ -20,6 +20,7 @@ LANGUAGES = ROOT / "profiles" / "language"
 QUESTIONS = load_questions(ROOT / "playbook" / "questions.toml")
 SETS = sorted(MISTAKES)
 WEB = ("astro", "javascript-site", "nextjs")
+FOLDER = {**dict.fromkeys(WEB, "web"), "typescript-service": "server"}
 TYPESCRIPT = load_profile(LANGUAGES / "typescript-web")
 # Files that say the same in every set that has them: change one, change them all.
 SAME = (
@@ -62,7 +63,7 @@ def test_shared_files_are_the_same_in_every_set(name: str) -> None:
 
 
 def test_the_safety_rules_are_the_same_in_every_set() -> None:
-    found = list(LANGUAGES.glob("*/files/full/web/.semgrep/safety.yml"))
+    found = list(LANGUAGES.glob("*/files/full/*/.semgrep/safety.yml"))
     assert {path.parents[4].name for path in found} >= set(SETS)
     assert len({path.read_bytes() for path in found}) == 1
 
@@ -74,8 +75,8 @@ def test_shared_tools_have_the_same_versions(name: str) -> None:
         return {**data.get("dependencies", {}), **data.get("devDependencies", {})}
 
     known = packages(files("typescript-web") / "full/web/package.json.tmpl")
-    own = packages(files(name) / "full/web/package.json.tmpl")
-    small = packages(files(name) / "small/web/package.json.tmpl")
+    own = packages(files(name) / f"full/{FOLDER[name]}/package.json.tmpl")
+    small = packages(files(name) / f"small/{FOLDER[name]}/package.json.tmpl")
     assert all(PINNED.fullmatch(version) for version in own.values()), own
     assert small.items() <= own.items()
     assert {n: v for n, v in own.items() if n in known}.items() <= known.items()

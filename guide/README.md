@@ -323,7 +323,7 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 
 ### Postgres
 
-Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https://www.postgresql.org/docs/).
+Tested in a ready-made set. [Official page](https://www.postgresql.org/docs/).
 
 | The question | Tool | Made by | Why |
 |---|---|---|---|
