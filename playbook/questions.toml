@@ -369,6 +369,15 @@ answered_by = "kit"
 evidence = "Each AI tool's rules file is a short pointer to `AGENTS.md`, and the adapter check fails if one holds rules of its own."
 
 [[question]]
+id = "EN-8"
+group = "enforcement"
+text = "Every language, framework and library has its checks decided, in plain words"
+min_size = "small"
+applies_when = "always"
+answered_by = "kit"
+evidence = "`docs/libraries.md` says what each one does, what checks it and why. The check command fails when the project uses something the list does not name. \"No good tool\" is an answer, with what is done instead: every run then names it."
+
+[[question]]
 id = "EX-1"
 group = "explainability"
 text = "The setup guide works from an empty machine, proven in CI"

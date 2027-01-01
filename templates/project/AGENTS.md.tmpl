@@ -43,6 +43,15 @@ Status: $status
 - Write in plain words.
 - `CLAUDE.md`, `.gemini/settings.json` and `.agents/rules/agents-md.md` only point to this file. Put rules here, not there.
 
+## Before you use something new
+
+A new language, framework, library or service needs its checks decided first. Don't install it and carry on.
+
+- Use the `set-up-checks` skill. It finds what should check it, and why, and $owner decides.
+- Explain it in plain words: what can go wrong with it, which tool catches that, and who makes the tool.
+- If no good tool exists, say so and agree what to do instead. Write that down too.
+- Its line goes in `docs/libraries.md`, in the same change. `scripts/check` stops without it.
+
 ## Lanes
 
 Every change goes in one of three lanes. The checker decides, not you: run `scripts/py scripts/playbook_check.py lane --base origin/main` and put the sentence it prints at the top of the pull request description. If it says it can't tell (exit 2), run `git fetch origin` and try again.

@@ -103,6 +103,7 @@ The table below is generated from `playbook/questions.toml`. Do not edit it by h
 | EN-5 | An alarm when `main` breaks | always | kit | A CI workflow runs on `main` and raises an alert when it fails. |
 | EN-6 | Branch protection when the plan allows it | always | kit | The repo's branch protection settings require the checks, or the project records that the plan does not allow it. |
 | EN-7 **S** | AI tool adapters point to `AGENTS.md` | always | kit | Each AI tool's rules file is a short pointer to `AGENTS.md`, and the adapter check fails if one holds rules of its own. |
+| EN-8 **S** | Every language, framework and library has its checks decided, in plain words | always | kit | `docs/libraries.md` says what each one does, what checks it and why. The check command fails when the project uses something the list does not name. "No good tool" is an answer, with what is done instead: every run then names it. |
 
 ### explainability
 

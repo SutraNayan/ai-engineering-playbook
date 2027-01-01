@@ -111,6 +111,9 @@ scripts/py scripts/playbook_check.py workflows
 step "what works: every approved feature has its tests"
 scripts/py scripts/playbook_check.py what-works
 
+step "libraries: every language and library has its checks decided"
+scripts/py scripts/playbook_check.py libraries
+
 # Dependabot's commits cannot carry the Built-with trailer, so one is let off it (its first
 # line is still checked) when GitHub itself vouches for it: in CI, with GH_TOKEN set, GitHub
 # says the commit's author is Dependabot's address, its committer is GitHub, and its

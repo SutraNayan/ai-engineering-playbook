@@ -120,6 +120,19 @@ class Folder:
 
 
 @dataclass(frozen=True)
+class Library:
+    """One `[[library]]`: a line this profile adds to the project's docs/libraries.md, for sizes
+    min_size to max_size. It names what the profile brings, and says what checks it and why."""
+
+    names: tuple[str, ...]
+    does: str
+    checked_by: str
+    why: str
+    min_size: str = "small"
+    max_size: str = "full"
+
+
+@dataclass(frozen=True)
 class FileSet:
     """A folder of files a profile copies into projects of sizes min_size to max_size."""
 
@@ -153,6 +166,7 @@ class Profile:
     folders: tuple[Folder, ...] = ()
     file_sets: tuple[FileSet, ...] = ()
     guard_rails: tuple[str, ...] = ()
+    libraries: tuple[Library, ...] = ()
 
 
 def _str_or_none(raw: dict[str, object], key: str) -> str | None:
@@ -239,6 +253,7 @@ def load_profile(directory: Path) -> Profile:
     raw_tools = cast(dict[str, dict[str, object]], data.get("tools", {}))
     raw_folders = cast(list[dict[str, object]], data.get("folder", []))
     raw_sets = cast(list[dict[str, object]], data.get("files", [{"path": "files"}]))
+    raw_libraries = cast(list[dict[str, object]], data.get("library", []))
     return Profile(
         name=name,
         kind=cast(Kind, kind),
@@ -264,6 +279,16 @@ def load_profile(directory: Path) -> Profile:
             for raw in raw_sets
         ),
         guard_rails=_guard_rails(name, data),
+        libraries=tuple(
+            Library(
+                _strings(raw, "names"),
+                _str_or_none(raw, "does") or "",
+                _str_or_none(raw, "checked_by") or "",
+                _str_or_none(raw, "why") or "",
+                *_size_range(raw),
+            )
+            for raw in raw_libraries
+        ),
     )
 
 
@@ -376,6 +401,21 @@ def _folder_errors(profile: Profile) -> list[str]:
     return errors
 
 
+def _library_errors(profile: Profile) -> list[str]:
+    """A profile brings no language or library without saying what checks it, and why."""
+    errors: list[str] = []
+    for number, library in enumerate(profile.libraries, start=1):
+        where = f"{profile.name} library {library.names[0] if library.names else f'#{number}'}"
+        answers = {"does": library.does, "checked_by": library.checked_by, "why": library.why}
+        if not library.names:
+            errors.append(f"{where}: names is missing")
+        errors += [f"{where}: {key} is missing" for key, text in answers.items() if _blank(text)]
+        if any(_breaks(text) or "|" in text for text in (*library.names, *answers.values())):
+            errors.append(f"{where}: a bar or a line break would break the table")
+        errors += _size_errors(where, library.min_size, library.max_size)
+    return errors
+
+
 def validate_profile(profile: Profile, questions: list[Question]) -> list[str]:
     """List every rule `profile` breaks; an empty list means it is valid."""
     errors = [
@@ -384,6 +424,7 @@ def validate_profile(profile: Profile, questions: list[Question]) -> list[str]:
         if _blank(publisher)
     ]
     errors += _folder_errors(profile)
+    errors += _library_errors(profile)
     errors += _hook_and_ci_errors(profile)
     if profile.kind == "base":
         errors += [

@@ -1,0 +1,888 @@
+# What to check for each technology, and why, in plain words.
+#
+# found_by: how a project shows it uses this: a language, or a package's name.
+# ready: the ready-made set that holds these checks, tested in a sample project. Empty: looked up
+#   on the official pages, not tested by us yet.
+# check: the question it answers (playbook/01-questions.md), the tool, and why it matters.
+# gap: what no good tool checks, and what to do instead.
+
+[[technology]]
+name = "TypeScript"
+area = "Languages"
+found_by = ["TypeScript", "typescript"]
+ready = "typescript-web"
+link = "https://www.typescriptlang.org/"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "CQ-1"
+tool = "Prettier"
+why = "Keeps the code tidy, so the next person or AI can read it"
+
+[[technology.check]]
+question = "CQ-1"
+tool = "ESLint"
+why = "Catches common mistakes before they run"
+
+[[technology.check]]
+question = "CQ-3"
+tool = "TypeScript"
+why = "Catches a value of the wrong kind, like text where a price belongs"
+
+[[technology.check]]
+question = "RE-2"
+tool = "Vitest"
+why = "Tells you when a change breaks something that worked"
+
+[[technology.check]]
+question = "SE-2"
+tool = "semgrep"
+why = "Finds common unsafe patterns"
+
+[[technology.check]]
+question = "SE-3"
+tool = "npm audit"
+why = "Finds packages with known security holes"
+
+[[technology]]
+name = "JavaScript"
+area = "Languages"
+found_by = ["JavaScript"]
+ready = ""
+link = "https://developer.mozilla.org/en-US/docs/Web/JavaScript"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "CQ-1"
+tool = "Prettier"
+why = "Keeps the code tidy"
+
+[[technology.check]]
+question = "CQ-1"
+tool = "ESLint"
+why = "Catches common mistakes before they run"
+
+[[technology.check]]
+question = "CQ-3"
+tool = "TypeScript"
+why = "Can read plain JavaScript too, and catches a value of the wrong kind"
+
+[[technology.check]]
+question = "RE-2"
+tool = "Vitest"
+why = "Tells you when a change breaks something that worked"
+
+[[technology.check]]
+question = "SE-2"
+tool = "semgrep"
+why = "Finds common unsafe patterns"
+
+[[technology]]
+name = "Python"
+area = "Languages"
+found_by = ["Python"]
+ready = "python-service"
+link = "https://docs.python.org/3/"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "CQ-1"
+tool = "ruff"
+why = "Keeps the code tidy and catches common mistakes"
+
+[[technology.check]]
+question = "CQ-3"
+tool = "pyright"
+why = "Catches a value of the wrong kind"
+
+[[technology.check]]
+question = "RE-2"
+tool = "pytest"
+why = "Tells you when a change breaks something that worked"
+
+[[technology.check]]
+question = "SE-2"
+tool = "semgrep"
+why = "Finds common unsafe patterns"
+
+[[technology.check]]
+question = "SE-3"
+tool = "pip-audit"
+why = "Finds packages with known security holes"
+
+[[technology]]
+name = "HTML"
+area = "Front end"
+found_by = ["HTML"]
+ready = ""
+link = "https://developer.mozilla.org/en-US/docs/Web/HTML"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "CQ-1"
+tool = "html-validate"
+why = "Finds broken pages that a browser hides from you"
+
+[[technology.check]]
+question = "RE-4"
+tool = "Playwright"
+why = "Clicks through the pages like a visitor"
+
+[[technology.check]]
+question = "AC-1"
+tool = "axe"
+why = "Finds common problems for people with disabilities"
+
+[[technology.check]]
+question = "PE-1"
+tool = "Lighthouse"
+why = "Catches slow pages"
+
+[[technology]]
+name = "CSS"
+area = "Front end"
+found_by = ["CSS"]
+ready = "web-app"
+link = "https://developer.mozilla.org/en-US/docs/Web/CSS"
+looked_up = "2027-01-01"
+gap = "Nothing checks that a page looks right. Look at it, or compare screenshots"
+
+[[technology.check]]
+question = "CQ-1"
+tool = "stylelint"
+why = "Finds mistakes in the styles, and colours outside your design"
+
+[[technology]]
+name = "React"
+area = "Front end"
+found_by = ["react", "react-dom"]
+ready = ""
+link = "https://react.dev/"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "CQ-1"
+tool = "React's hooks rules"
+why = "Catches the mistakes that make a screen freeze or show old data"
+
+[[technology.check]]
+question = "RE-2"
+tool = "Testing Library"
+why = "Tests a part of the screen the way a person uses it"
+
+[[technology.check]]
+question = "RE-4"
+tool = "Playwright"
+why = "Clicks through the screens in a real browser"
+
+[[technology.check]]
+question = "AC-1"
+tool = "axe"
+why = "Finds common problems for people with disabilities"
+
+[[technology]]
+name = "Next.js"
+area = "Front end"
+found_by = ["next"]
+ready = ""
+link = "https://nextjs.org/docs/app/guides/testing"
+looked_up = "2027-01-01"
+gap = "Semgrep's own set for Next.js is empty today, so a reviewer looks at what the server sends to the browser"
+
+[[technology.check]]
+question = "CQ-1"
+tool = "Next.js's ESLint rules"
+why = "Catches what makes Next.js pages slow or broken"
+
+[[technology.check]]
+question = "CQ-3"
+tool = "TypeScript"
+why = "Catches a value of the wrong kind"
+
+[[technology.check]]
+question = "RE-2"
+tool = "Vitest"
+why = "Tests the rules and the simple parts of a screen"
+
+[[technology.check]]
+question = "RE-4"
+tool = "Playwright"
+why = "The Next.js guide's own advice for parts that load data on the server"
+
+[[technology.check]]
+question = "PE-1"
+tool = "Lighthouse"
+why = "Catches slow pages"
+
+[[technology]]
+name = "Astro"
+area = "Front end"
+found_by = ["astro"]
+ready = ""
+link = "https://docs.astro.build/en/guides/testing/"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "CQ-3"
+tool = "astro check"
+why = "Reads the .astro files, which other tools can't"
+
+[[technology.check]]
+question = "CQ-1"
+tool = "Astro's ESLint rules"
+why = "Catches mistakes in .astro files, missing picture descriptions too"
+
+[[technology.check]]
+question = "RE-4"
+tool = "Playwright"
+why = "Clicks through the built site"
+
+[[technology.check]]
+question = "PE-1"
+tool = "Lighthouse"
+why = "Catches slow pages"
+
+[[technology]]
+name = "Vue"
+area = "Front end"
+found_by = ["Vue", "vue"]
+ready = ""
+link = "https://vuejs.org/guide/scaling-up/testing.html"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "CQ-1"
+tool = "Vue's ESLint rules"
+why = "Catches mistakes in .vue files"
+
+[[technology.check]]
+question = "CQ-3"
+tool = "vue-tsc"
+why = "Reads the .vue files, which plain TypeScript can't"
+
+[[technology.check]]
+question = "RE-2"
+tool = "Vue Test Utils"
+why = "Tests one part of the screen"
+
+[[technology.check]]
+question = "RE-4"
+tool = "Playwright"
+why = "Clicks through the screens in a real browser"
+
+[[technology.check]]
+question = "AC-1"
+tool = "axe"
+why = "Finds common problems for people with disabilities"
+
+[[technology]]
+name = "Nuxt"
+area = "Front end"
+found_by = ["nuxt"]
+ready = ""
+link = "https://nuxt.com/docs/getting-started/testing"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "CQ-1"
+tool = "Nuxt's ESLint rules"
+why = "Knows how a Nuxt project is laid out"
+
+[[technology.check]]
+question = "RE-2"
+tool = "Nuxt Test Utils"
+why = "Tests parts that need Nuxt around them"
+
+[[technology.check]]
+question = "CQ-3"
+tool = "vue-tsc"
+why = "Reads the .vue files"
+
+[[technology.check]]
+question = "RE-4"
+tool = "Playwright"
+why = "Clicks through the screens in a real browser"
+
+[[technology]]
+name = "Svelte"
+area = "Front end"
+found_by = ["Svelte", "svelte", "@sveltejs/kit"]
+ready = ""
+link = "https://svelte.dev/docs/svelte/testing"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "CQ-3"
+tool = "svelte-check"
+why = "Reads the .svelte files, and finds unused styles and missing picture descriptions"
+
+[[technology.check]]
+question = "CQ-1"
+tool = "Svelte's ESLint rules"
+why = "Catches mistakes in .svelte files"
+
+[[technology.check]]
+question = "RE-2"
+tool = "Vitest"
+why = "The Svelte guide's own choice for tests"
+
+[[technology.check]]
+question = "RE-4"
+tool = "Playwright"
+why = "Clicks through the screens in a real browser"
+
+[[technology]]
+name = "Angular"
+area = "Front end"
+found_by = ["@angular/core"]
+ready = ""
+link = "https://angular.dev/guide/testing"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "RE-2"
+tool = "Angular's own test command"
+why = "Comes with Angular, and tests parts of the screen"
+
+[[technology.check]]
+question = "CQ-1"
+tool = "Angular's ESLint rules"
+why = "Catches mistakes in the code and the templates"
+
+[[technology.check]]
+question = "RE-4"
+tool = "Playwright"
+why = "Clicks through the screens in a real browser"
+
+[[technology.check]]
+question = "AC-1"
+tool = "axe"
+why = "Finds common problems for people with disabilities"
+
+[[technology]]
+name = "Tailwind"
+area = "Front end"
+found_by = ["tailwindcss", "@tailwindcss/vite", "@tailwindcss/postcss"]
+ready = ""
+link = "https://tailwindcss.com/docs/editor-setup"
+looked_up = "2027-01-01"
+gap = "No tool from Tailwind's makers checks that you stay inside your design. A reviewer looks for made-up sizes and colours"
+
+[[technology.check]]
+question = "CQ-1"
+tool = "Tailwind's Prettier plugin"
+why = "Keeps the long lists of classes in one order, so they can be read"
+
+[[technology]]
+name = "Express"
+area = "Back end"
+found_by = ["express"]
+ready = ""
+link = "https://expressjs.com/en/advanced/best-practice-security.html"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "RE-2"
+tool = "supertest"
+why = "Calls each address and checks the answer, without starting a server"
+
+[[technology.check]]
+question = "SE-2"
+tool = "semgrep"
+why = "Has a rule set just for Express"
+
+[[technology.check]]
+question = "PE-1"
+tool = "autocannon"
+why = "Measures how fast the server answers when it is busy"
+
+[[technology]]
+name = "Fastify"
+area = "Back end"
+found_by = ["fastify"]
+ready = ""
+link = "https://fastify.dev/docs/latest/Guides/Testing/"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "RE-2"
+tool = "Vitest"
+why = "Fastify can call its own addresses in a test, so nothing else is needed"
+
+[[technology.check]]
+question = "SE-2"
+tool = "semgrep"
+why = "Finds common unsafe patterns"
+
+[[technology.check]]
+question = "PE-1"
+tool = "autocannon"
+why = "Measures how fast the server answers when it is busy"
+
+[[technology]]
+name = "Hono"
+area = "Back end"
+found_by = ["hono"]
+ready = ""
+link = "https://hono.dev/docs/guides/testing"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "RE-2"
+tool = "Vitest"
+why = "Hono can call its own addresses in a test, so nothing else is needed"
+
+[[technology.check]]
+question = "SE-2"
+tool = "semgrep"
+why = "Finds common unsafe patterns"
+
+[[technology.check]]
+question = "PE-1"
+tool = "autocannon"
+why = "Measures how fast the server answers when it is busy"
+
+[[technology]]
+name = "NestJS"
+area = "Back end"
+found_by = ["@nestjs/core"]
+ready = ""
+link = "https://docs.nestjs.com/fundamentals/testing"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "RE-2"
+tool = "Nest's testing tools"
+why = "Starts only the part you want to test"
+
+[[technology.check]]
+question = "RE-2"
+tool = "supertest"
+why = "Calls each address and checks the answer"
+
+[[technology.check]]
+question = "SE-2"
+tool = "semgrep"
+why = "Finds common unsafe patterns"
+
+[[technology.check]]
+question = "PE-1"
+tool = "autocannon"
+why = "Measures how fast the server answers when it is busy"
+
+[[technology]]
+name = "FastAPI"
+area = "Back end"
+found_by = ["fastapi"]
+ready = "python-service"
+link = "https://fastapi.tiangolo.com/tutorial/testing/"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "RE-2"
+tool = "FastAPI's test client"
+why = "Calls each address and checks the answer"
+
+[[technology.check]]
+question = "CQ-3"
+tool = "pyright"
+why = "FastAPI works from the kinds of values, so a wrong one matters more"
+
+[[technology.check]]
+question = "PE-1"
+tool = "autocannon"
+why = "Measures how fast the server answers when it is busy"
+
+[[technology]]
+name = "Django"
+area = "Back end"
+found_by = ["django"]
+ready = ""
+link = "https://docs.djangoproject.com/en/stable/howto/deployment/checklist/"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "SE-2"
+tool = "Django's own checks"
+why = "Finds settings that are not safe for a live site"
+
+[[technology.check]]
+question = "RE-2"
+tool = "pytest-django"
+why = "Tests with a database that is thrown away afterwards"
+
+[[technology.check]]
+question = "SE-2"
+tool = "semgrep"
+why = "Has a rule set just for Django"
+
+[[technology]]
+name = "Flask"
+area = "Back end"
+found_by = ["flask"]
+ready = "python-service"
+link = "https://flask.palletsprojects.com/en/stable/testing/"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "RE-2"
+tool = "Flask's test client"
+why = "Calls each address and checks the answer"
+
+[[technology.check]]
+question = "SE-2"
+tool = "semgrep"
+why = "Has a rule set just for Flask"
+
+[[technology]]
+name = "Go"
+area = "Languages"
+found_by = ["Go"]
+ready = ""
+link = "https://go.dev/doc/"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "CQ-1"
+tool = "golangci-lint"
+why = "Runs many small checks at once"
+
+[[technology.check]]
+question = "CQ-3"
+tool = "go vet"
+why = "Comes with Go, and finds suspicious code"
+
+[[technology.check]]
+question = "RE-2"
+tool = "go test"
+why = "Comes with Go"
+
+[[technology.check]]
+question = "SE-3"
+tool = "govulncheck"
+why = "Tells you only about security holes your code really reaches"
+
+[[technology.check]]
+question = "SE-2"
+tool = "semgrep"
+why = "Finds common unsafe patterns"
+
+[[technology]]
+name = "Rust"
+area = "Languages"
+found_by = ["Rust"]
+ready = ""
+link = "https://www.rust-lang.org/learn"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "CQ-1"
+tool = "Clippy"
+why = "Comes with Rust, and finds common mistakes"
+
+[[technology.check]]
+question = "RE-2"
+tool = "cargo test"
+why = "Comes with Rust"
+
+[[technology.check]]
+question = "SE-3"
+tool = "cargo-audit"
+why = "Finds packages with known security holes"
+
+[[technology.check]]
+question = "SE-2"
+tool = "semgrep"
+why = "Finds common unsafe patterns"
+
+[[technology]]
+name = "Java"
+area = "Languages"
+found_by = ["Java"]
+ready = ""
+link = "https://dev.java/learn/"
+looked_up = "2027-01-01"
+gap = "We have not chosen a tool for known holes in packages yet. Look one up when you start"
+
+[[technology.check]]
+question = "CQ-1"
+tool = "Checkstyle"
+why = "Keeps the code tidy"
+
+[[technology.check]]
+question = "CQ-4"
+tool = "SpotBugs"
+why = "Finds patterns that are usually bugs"
+
+[[technology.check]]
+question = "RE-2"
+tool = "JUnit"
+why = "Tells you when a change breaks something that worked"
+
+[[technology.check]]
+question = "SE-2"
+tool = "semgrep"
+why = "Finds common unsafe patterns"
+
+[[technology]]
+name = "PHP"
+area = "Languages"
+found_by = ["PHP"]
+ready = ""
+link = "https://www.php.net/manual/en/"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "CQ-1"
+tool = "Laravel Pint"
+why = "Keeps the code tidy, and comes with Laravel"
+
+[[technology.check]]
+question = "CQ-3"
+tool = "PHPStan"
+why = "Finds bugs without running the code"
+
+[[technology.check]]
+question = "RE-2"
+tool = "PHPUnit"
+why = "Tells you when a change breaks something that worked"
+
+[[technology.check]]
+question = "SE-3"
+tool = "composer audit"
+why = "Comes with Composer, and finds packages with known security holes"
+
+[[technology.check]]
+question = "SE-2"
+tool = "semgrep"
+why = "Finds common unsafe patterns"
+
+[[technology]]
+name = "Ruby"
+area = "Languages"
+found_by = ["Ruby", "rails"]
+ready = ""
+link = "https://www.ruby-lang.org/en/documentation/"
+looked_up = "2027-01-01"
+gap = "Ruby has no check for the kinds of values that most projects use. The tests carry that"
+
+[[technology.check]]
+question = "CQ-1"
+tool = "RuboCop"
+why = "Keeps the code tidy and catches common mistakes"
+
+[[technology.check]]
+question = "RE-2"
+tool = "Rails's own tests"
+why = "Comes with Rails. Without Rails, use the minitest it is built on"
+
+[[technology.check]]
+question = "SE-2"
+tool = "Brakeman"
+why = "Finds security holes in Rails apps"
+
+[[technology.check]]
+question = "SE-3"
+tool = "bundler-audit"
+why = "Finds packages with known security holes"
+
+[[technology]]
+name = "C#"
+area = "Languages"
+found_by = ["C#"]
+ready = ""
+link = "https://learn.microsoft.com/en-us/dotnet/csharp/"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "CQ-1"
+tool = "dotnet format"
+why = "Comes with .NET, and keeps the code tidy"
+
+[[technology.check]]
+question = "CQ-4"
+tool = ".NET's own code analysis"
+why = "Comes with .NET, and finds common mistakes"
+
+[[technology.check]]
+question = "RE-2"
+tool = "dotnet test"
+why = "Comes with .NET"
+
+[[technology.check]]
+question = "SE-3"
+tool = "dotnet package list"
+why = "Can list packages with known security holes"
+
+[[technology.check]]
+question = "SE-2"
+tool = "semgrep"
+why = "Finds common unsafe patterns"
+
+[[technology]]
+name = "SQL"
+area = "Data"
+found_by = ["SQL"]
+ready = ""
+link = "https://docs.sqlfluff.com/en/stable/"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "CQ-1"
+tool = "SQLFluff"
+why = "Keeps the database code readable and finds mistakes"
+
+[[technology.check]]
+question = "SE-2"
+tool = "semgrep"
+why = "Has a rule set for the trick of sneaking commands into a database question"
+
+[[technology]]
+name = "Postgres"
+area = "Data"
+found_by = ["pg", "postgres", "psycopg", "psycopg2", "psycopg2-binary", "asyncpg"]
+ready = ""
+link = "https://www.postgresql.org/docs/"
+looked_up = "2027-01-01"
+gap = "PGlite is for JavaScript and TypeScript. In another language, test against a real Postgres"
+
+[[technology.check]]
+question = "RE-2"
+tool = "PGlite"
+why = "A real Postgres inside the tests, with nothing to install"
+
+[[technology.check]]
+question = "OP-4"
+tool = "Squawk"
+why = "Stops a database change that would lock or lose data"
+
+[[technology]]
+name = "SQLite"
+area = "Data"
+found_by = ["better-sqlite3", "sqlite3", "aiosqlite"]
+ready = ""
+link = "https://www.sqlite.org/docs.html"
+looked_up = "2027-01-01"
+gap = "No tool we trust checks changes to a SQLite database. Keep a copy before each change, and try the change on the copy first"
+
+[[technology.check]]
+question = "RE-2"
+tool = "The playbook's own checks"
+why = "Test against a real SQLite file that is thrown away: it is small enough"
+
+[[technology]]
+name = "Drizzle"
+area = "Data"
+found_by = ["drizzle-orm", "drizzle-kit"]
+ready = ""
+link = "https://orm.drizzle.team/docs/drizzle-kit-check"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "OP-4"
+tool = "drizzle-kit check"
+why = "Finds database changes that don't fit together, as when two people made one each"
+
+[[technology.check]]
+question = "OP-4"
+tool = "Squawk"
+why = "Reads the changes Drizzle writes, and stops the dangerous ones"
+
+[[technology]]
+name = "Prisma"
+area = "Data"
+found_by = ["prisma", "@prisma/client"]
+ready = ""
+link = "https://www.prisma.io/docs/orm/reference/prisma-cli-reference"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "CQ-3"
+tool = "prisma validate"
+why = "Checks that the description of your data makes sense"
+
+[[technology.check]]
+question = "OP-4"
+tool = "Squawk"
+why = "Reads the changes Prisma writes for Postgres, and stops the dangerous ones"
+
+[[technology]]
+name = "SQLAlchemy"
+area = "Data"
+found_by = ["sqlalchemy", "alembic"]
+ready = ""
+link = "https://alembic.sqlalchemy.org/en/latest/autogenerate.html"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "OP-4"
+tool = "alembic check"
+why = "Tells you when the code and the database no longer match"
+
+[[technology.check]]
+question = "CQ-3"
+tool = "pyright"
+why = "Catches a value of the wrong kind"
+
+[[technology]]
+name = "Docker"
+area = "Around it"
+found_by = ["Docker"]
+ready = ""
+link = "https://docs.docker.com/build/checks/"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "CQ-1"
+tool = "Docker's build checks"
+why = "Comes with Docker, and finds mistakes in the recipe"
+
+[[technology.check]]
+question = "SE-2"
+tool = "semgrep"
+why = "Has a small rule set for Docker files"
+
+[[technology]]
+name = "GitHub Actions"
+area = "Around it"
+found_by = ["actions"]
+ready = "common"
+link = "https://docs.zizmor.sh/"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "SE-6"
+tool = "The playbook's own checks"
+why = "Every outside step is pinned to one exact version"
+
+[[technology.check]]
+question = "SE-2"
+tool = "zizmor"
+why = "Finds ways a stranger could misuse your automation"
+
+[[technology]]
+name = "Shell"
+area = "Around it"
+found_by = ["Shell"]
+ready = ""
+link = "https://www.shellcheck.net/"
+looked_up = "2027-01-01"
+
+[[technology.check]]
+question = "CQ-1"
+tool = "ShellCheck"
+why = "Finds the small mistakes that make a script delete or skip the wrong thing"
+
+[[technology]]
+name = "AI features"
+area = "Around it"
+found_by = ["openai", "anthropic", "@anthropic-ai/sdk", "@google/genai", "google-genai", "ai", "langchain", "@langchain/core"]
+ready = ""
+link = "https://www.promptfoo.dev/docs/intro/"
+looked_up = "2027-01-01"
+gap = "No tool can prove that an AI never says something wrong. Keep a list of hard questions, and a person reads the answers before each release"
+
+[[technology.check]]
+question = "AI-1"
+tool = "promptfoo"
+why = "Asks the AI the same questions after every change, and compares the answers"

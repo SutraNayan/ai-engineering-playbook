@@ -261,3 +261,32 @@ publisher = "Made by Trail of Bits with support from Google, maintained by the P
 
 [answers.PE-1]
 gap = "budgets are set per product type"
+
+# The lines this profile adds to docs/libraries.md (EN-8), in plain words.
+[[library]]
+names = ["Python"]
+does = "The language the server is written in"
+checked_by = "ruff, pyright and pytest"
+why = "To catch messy code, mixed-up values and a feature that stops working"
+max_size = "small"
+
+[[library]]
+names = ["Python"]
+does = "The language the server is written in"
+checked_by = "ruff, pyright, pytest, semgrep, import-linter and mutmut"
+why = "To catch messy code, mixed-up values, broken features, unsafe code, parts that get tangled, and tests that notice nothing"
+min_size = "full"
+
+[[library]]
+names = ["ruff", "pyright", "pytest", "pytest-cov"]
+does = "The tools that do the checking"
+checked_by = "Nothing more"
+why = "They run on your computer and on GitHub, never for the people who use the project"
+max_size = "small"
+
+[[library]]
+names = ["ruff", "pyright", "pytest", "pytest-cov", "import-linter", "mutmut", "pip-audit"]
+does = "The tools that do the checking"
+checked_by = "pip-audit"
+why = "Other people wrote them, so they can have known security holes too"
+min_size = "full"

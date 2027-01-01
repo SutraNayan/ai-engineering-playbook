@@ -18,6 +18,7 @@ SMALL = {
     "docs/setup/README.md",
     "docs/QUALITY.md",
     "docs/what-works.md",
+    "docs/libraries.md",
     ".playbook-version",
 }
 GOOD = """

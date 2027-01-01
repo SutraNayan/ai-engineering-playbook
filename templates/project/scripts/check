@@ -176,6 +176,9 @@ run_step SE-6 workflows "" "scripts/py scripts/playbook_check.py workflows"
 run_step RE-7 what-works "" "scripts/py scripts/playbook_check.py what-works"
 # A feature with no tests yet passes, but is named here on every run.
 sed -n 's/^RE-7: no tests yet for: /    &/p' "$REPORT/$log"
+run_step EN-8 libraries "" "scripts/py scripts/playbook_check.py libraries"
+# "No good tool" passes, but what has none is named here on every run.
+sed -n 's/^EN-8: no good tool for /    &/p' "$REPORT/$log"
 
 # Dependabot's commits cannot carry the Built-with trailer, so one is let off it (its first
 # line is still checked) when GitHub itself vouches for it: in CI, with GH_TOKEN set, GitHub

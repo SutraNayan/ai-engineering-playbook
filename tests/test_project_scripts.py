@@ -48,6 +48,7 @@ KIT_LINES = (
     "PASS EN-7 adapters",
     "PASS SE-6 workflows",
     "PASS RE-7 what-works",
+    "PASS EN-8 libraries",
     "SKIP CQ-7 commit-msg (no commits yet)",
     "PASS SE-1 gitleaks",
 )
@@ -173,7 +174,7 @@ def test_check_runs_all_steps_and_fails_if_any_fail(tmp_path: Path) -> None:
         assert kit in lines, kit
     assert len(lines) == 20 + len(KIT_LINES)
     assert "All checks passed" not in result.stdout
-    assert "14 passed, 9 failed, 3 skipped" in result.stdout
+    assert "15 passed, 9 failed, 3 skipped" in result.stdout
 
     clean = make_project(tmp_path / "clean")
     passed = run(clean, "check", environment(tmp_path / "clean"))
@@ -758,6 +759,8 @@ def based_project(tmp_path: Path) -> Path:
     with map_file.open("a", encoding="utf-8") as handle:
         for folder in ("server", "web"):
             handle.write(f'\n[[folder]]\npath = "{folder}"\nholds = "the {folder} code"\n')
+    with (project / "docs" / "libraries.md").open("a", encoding="utf-8") as handle:
+        handle.write("| `JavaScript` | The pages | web-tests | To notice a break | 2027-01-02 |\n")
     for folder in ("server", "web"):
         (project / folder).mkdir()
         (project / folder / "keep.txt").write_text("x\n", encoding="utf-8")

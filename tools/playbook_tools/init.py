@@ -466,6 +466,18 @@ def _folder_rows(folders: Sequence[Folder]) -> str:
     return "\n".join(f"| `{f.path}/` | {_cell(f.holds)} |" for f in folders)
 
 
+def _library_rows(chosen: Sequence[Profile], size: str) -> str:
+    """The lines of docs/libraries.md: what the chosen profiles bring, each with its checks."""
+    rows = [
+        f"| {', '.join(f'`{name}`' for name in library.names)} | {library.does}"
+        f" | {library.checked_by} | {library.why} | at the start |"
+        for profile in chosen
+        for library in profile.libraries
+        if fits(library.min_size, library.max_size, size)
+    ]
+    return "".join(f"\n{row}" for row in rows)
+
+
 def _code_roots(chosen: Sequence[Profile]) -> str:
     """The `code_roots` list for `.playbook/map.toml`, as a TOML array."""
     return json.dumps(list(dict.fromkeys(r for profile in chosen for r in profile.code_roots)))
@@ -646,6 +658,7 @@ def _values(opts: InitOptions, questions: list[Question], plan: _Plan) -> dict[s
         "quality_rows": rows,
         "trust_statement": trust_statement(questions, comp, opts, rows),
         "code_roots": _code_roots(plan.chosen),
+        "library_rows": _library_rows(plan.chosen, opts.size),
         "lanes": _lanes_block(plan.chosen),
         "folders": _folders(folders),
         "map_list": _map_list(folders),

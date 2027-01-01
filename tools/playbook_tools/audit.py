@@ -16,7 +16,7 @@ import argparse
 import re
 import subprocess
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -364,6 +364,7 @@ CHECKER_EXPECTS = "what `playbook_check.py` expects"
 
 
 WHAT_WORKS_EXPECTS = "every approved feature listed with tests that exist (RE-7)"
+LIBRARIES_EXPECTS = "every language and library with its checks decided (EN-8)"
 
 
 CLAUDE_FIX = (
@@ -398,12 +399,15 @@ def run_checker(root: Path, repo: Path, command: str) -> list[Gap]:
 
 
 def check_scripts(root: Path, repo: Path) -> list[Gap]:
-    """The checker's structure, adapters, workflows and what-works checks."""
+    """The checker's structure, adapters, workflows, what-works and libraries checks."""
     gaps: list[Gap] = []
-    for command in ("structure", "adapters", "workflows", "what-works"):
+    for command in ("structure", "adapters", "workflows", "what-works", "libraries"):
         if command == "structure" and not (repo / MAP_FILE).is_file():
             continue  # the missing map is already a gap
-        gaps += run_checker(root, repo, command)
+        found = run_checker(root, repo, command)
+        if command == "libraries":
+            found = [replace(gap, expected=LIBRARIES_EXPECTS) for gap in found]
+        gaps += found
     return gaps
 
 
