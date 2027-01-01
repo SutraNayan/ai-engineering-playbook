@@ -20,11 +20,11 @@ It says `OK` for each thing it set up, and `PROBLEM` with the reason when someth
 
 [The script](../../scripts/update-playbook) downloads the newest playbook and changes three things in your home folder:
 
-- **`~/.agents/skills`** gets `start-a-project` and `audit-a-project`. Codex, Gemini CLI, Antigravity and GitHub Copilot all read this folder.
+- **`~/.agents/skills`** gets three skills: `start-a-project`, `audit-a-project` and `set-up-checks`. Codex, Gemini CLI, Antigravity and GitHub Copilot all read this folder.
 - **Claude Code** gets the playbook plugin, if Claude Code is installed.
 - **`~/.local/bin/update-playbook`** is the short command itself.
 
-If you have something of your own with one of these names, it leaves it alone and tells you. Don't change the two skills it installs: the next update replaces them.
+If you have something of your own with one of these names, it leaves it alone and tells you. Don't change the skills it installs: the next update replaces them.
 
 The other two skills, `review` and `merge`, come inside every project the playbook makes.
 
@@ -32,13 +32,13 @@ If Gemini CLI will not sign in, see "Gemini CLI sign-in" below.
 
 ## Then use it
 
-| Tool | Start a project | Audit a project | Tried for real? |
-|---|---|---|---|
-| Claude Code | `/playbook:start-a-project` | `/playbook:audit-a-project` | Start: yes |
-| Codex | `$start-a-project` | `$audit-a-project` | Start: yes |
-| Gemini CLI | "Use the start-a-project skill" | "Use the audit-a-project skill" | Start: yes |
-| Antigravity | `/start-a-project` | `/audit-a-project` | Not yet |
-| GitHub Copilot | "Use the start-a-project skill" | "Use the audit-a-project skill" | Not yet |
+| Tool | Start a project | Audit a project | Decide what checks it | Tried for real? |
+|---|---|---|---|---|
+| Claude Code | `/playbook:start-a-project` | `/playbook:audit-a-project` | `/playbook:set-up-checks` | Start: yes |
+| Codex | `$start-a-project` | `$audit-a-project` | `$set-up-checks` | Start: yes |
+| Gemini CLI | "Use the start-a-project skill" | "Use the audit-a-project skill" | "Use the set-up-checks skill" | Start: yes |
+| Antigravity | `/start-a-project` | `/audit-a-project` | `/set-up-checks` | Not yet |
+| GitHub Copilot | "Use the start-a-project skill" | "Use the audit-a-project skill" | "Use the set-up-checks skill" | Not yet |
 
 The start command asks you about the project in plain words, one step at a time.
 
@@ -59,7 +59,7 @@ update-playbook
 update-playbook --remove
 ```
 
-This removes the two skills, your copy of the plugin and the command, and nothing of your own. If a project has the plugin too, it stays there. If you pasted a line for the short command, it stays in your shell's settings file and does no harm.
+This removes the three skills, your copy of the plugin and the command, and nothing of your own. If a project has the plugin too, it stays there. If you pasted a line for the short command, it stays in your shell's settings file and does no harm.
 
 ## Without an AI tool
 
@@ -91,13 +91,13 @@ These do the same by hand, for one kind of tool. You don't get the short command
 
   To remove: `claude plugin uninstall --scope user playbook@engineering-playbook`. If no project of yours uses the plugin, also run `claude plugin marketplace remove engineering-playbook --scope user`.
 
-- **The shared folder,** for the other tools. It replaces older copies of the two skills:
+- **The shared folder,** for the other tools. It replaces older copies of the three skills:
 
   ```sh
-  tmp="$(mktemp -d)" && git clone --quiet --depth 1 https://github.com/SutraNayan/ai-engineering-playbook.git "$tmp" && mkdir -p ~/.agents/skills && cp -R "$tmp/skills/start-a-project" "$tmp/skills/audit-a-project" ~/.agents/skills/
+  tmp="$(mktemp -d)" && git clone --quiet --depth 1 https://github.com/SutraNayan/ai-engineering-playbook.git "$tmp" && mkdir -p ~/.agents/skills && cp -R "$tmp/skills/start-a-project" "$tmp/skills/audit-a-project" "$tmp/skills/set-up-checks" ~/.agents/skills/
   ```
 
-  To update, run it again. To remove, delete `SKILL.md` in the folders `start-a-project` and `audit-a-project` in `~/.agents/skills`, then each folder if nothing of yours is left in it.
+  To update, run it again. To remove, delete `SKILL.md` in the folders `start-a-project`, `audit-a-project` and `set-up-checks` in `~/.agents/skills`, then each folder if nothing of yours is left in it.
 
 ## Gemini CLI sign-in
 

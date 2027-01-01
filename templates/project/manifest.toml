@@ -161,6 +161,12 @@ min_size = "small"
 applies_when = "always"
 
 [[place]]
+path = ".agents/skills/set-up-checks/SKILL.md"
+holds = "The playbook's set-up-checks skill, for Codex, Antigravity and Gemini CLI"
+min_size = "small"
+applies_when = "always"
+
+[[place]]
 path = ".agents/skills/merge/SKILL.md"
 holds = "The playbook's merge skill, for Codex, Antigravity and Gemini CLI"
 min_size = "small"

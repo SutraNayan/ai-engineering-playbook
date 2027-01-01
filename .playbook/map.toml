@@ -56,7 +56,7 @@ holds = "Settings that point Gemini CLI at AGENTS.md"
 
 [[folder]]
 path = "skills"
-holds = "The playbook's skills: start-a-project, audit-a-project, merge and review"
+holds = "The playbook's skills: start-a-project, audit-a-project, set-up-checks, merge and review"
 
 [[folder]]
 path = "commands"

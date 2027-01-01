@@ -23,6 +23,7 @@ The audit refuses to write inside the repo it reads, so the report is written in
 
 1. Tell the owner in a few lines how many gaps there are and which come first. The report's catch-up plan puts enforcement first, then security.
 2. Commit the report on a branch, never on `main`, with a message such as `docs: record the playbook audit`.
-3. Don't start fixing gaps unless the owner asks. Each fix is its own change, checked and merged like any other.
+3. If the report names languages or libraries whose checks nobody has decided, say which ones, and offer the `set-up-checks` skill: it explains each one and the owner decides.
+4. Don't start fixing gaps unless the owner asks. Each fix is its own change, checked and merged like any other.
 
 The command prints the clone's folder first (`Playbook clone: ...`), even when a later part fails. It is no longer needed; you can delete it afterwards.

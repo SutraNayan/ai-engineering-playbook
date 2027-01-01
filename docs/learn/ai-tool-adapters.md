@@ -155,7 +155,7 @@ If one of these two fails, or the list of issues does, the helper does not take 
 
 ## The playbook's skills in each tool
 
-The playbook has four skills: `start-a-project`, `audit-a-project`, `review` and `merge`. Each is written once, in `skills/<name>/SKILL.md`. Every project also gets byte-for-byte copies in `.agents/skills/` (a test checks the copies). Everything in this section was confirmed on 2026-12-08.
+The playbook has five skills: `start-a-project`, `audit-a-project`, `set-up-checks`, `review` and `merge`. Each is written once, in `skills/<name>/SKILL.md`. Every project also gets byte-for-byte copies in `.agents/skills/` (a test checks the copies). Everything in this section was confirmed on 2026-12-08.
 
 ### One skill format for every tool
 
@@ -184,7 +184,7 @@ The playbook has four skills: `start-a-project`, `audit-a-project`, `review` and
   - https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/extensions/reference.md: "Each extension must have a `gemini-extension.json` file in its root directory." `name` "should be lowercase or numbers and use dashes instead of underscores or spaces", and "we expect this name to match the extension directory name"; `version` is "The version of the extension". Without `contextFileName`, only a `GEMINI.md` in the extension is loaded as context; this repo has none, so the playbook's own `AGENTS.md` is not loaded into the owner's sessions. Agent skills: "Place skill definitions in a `skills/` directory." Commands: "placing TOML files in a `commands/` subdirectory"; "`commands/gcs/sync.toml` becomes `/gcs:sync`". Install: `gemini extensions install <source> [--ref <ref>]`, where `<source>` is "The GitHub URL or local path of the extension"; "To install from GitHub, you must have `git` installed".
   - https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/cli/custom-commands.md: a command file needs `prompt` (string) and may have `description` (string). If `prompt` has no `{{args}}`, whatever the user typed after the command is added to the end of the prompt.
   - https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/cli/skills.md: skills follow https://agentskills.io; extension skills are one discovery tier; workspace skills are read from `.gemini/skills/` "or the `.agents/skills/` alias". So inside a project, Gemini CLI also finds the copies in `.agents/skills/`, and those win over the extension's copy of the same name.
-- What we wrote: an extension named `engineering-playbook`, `version` `1.4.0`, with four commands, `/playbook:start`, `/playbook:audit`, `/playbook:review` and `/playbook:merge`. Each command's prompt only says to use the matching skill; the skill holds the steps.
+- What we wrote: an extension named `engineering-playbook`, `version` `1.4.0`, with five commands, `/playbook:start`, `/playbook:audit`, `/playbook:checks`, `/playbook:review` and `/playbook:merge`. Each command's prompt only says to use the matching skill; the skill holds the steps.
 - Once per machine, in a terminal: `gemini extensions install https://github.com/SutraNayan/ai-engineering-playbook --ref v1.4.0`.
 
 ### Codex: skills
@@ -229,7 +229,7 @@ Why not `uvx --from "git+https://github.com/SutraNayan/ai-engineering-playbook@v
 - GitHub Copilot: https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/add-skills: "create a `~/.copilot/skills` or `~/.agents/skills` directory in your local home directory". Copilot picks a skill by its description.
 - Cursor: its page could not be read that day, so the setup guide leaves it out.
 
-Only `start-a-project` and `audit-a-project` go there. `review` and `merge` belong to one project and have common names, so they stay inside it. Tried on a Mac on 2026-12-30, with the 1.3.0 skills: Codex 0.180.0 and Gemini CLI 0.42.0 both ran `start-a-project`.
+Only `start-a-project`, `audit-a-project` and `set-up-checks` go there. `review` and `merge` belong to one project and have common names, so they stay inside it. Tried on a Mac on 2026-12-30, with the 1.3.0 skills: Codex 0.180.0 and Gemini CLI 0.42.0 both ran `start-a-project`.
 
 ### Not supported yet
 

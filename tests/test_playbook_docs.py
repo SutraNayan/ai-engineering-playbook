@@ -570,7 +570,7 @@ def test_install_commands_lock_nothing() -> None:
 def test_the_shared_install_copies_skills_that_exist() -> None:
     guide = (ROOT / "docs" / "setup" / "ai-tools.md").read_text(encoding="utf-8")
     copied = re.findall(r'"\$tmp/skills/([a-z-]+)"', guide)
-    assert copied == ["start-a-project", "audit-a-project"]
+    assert copied == ["start-a-project", "audit-a-project", "set-up-checks"]
     for name in copied:
         assert (ROOT / "skills" / name / "SKILL.md").is_file()
 

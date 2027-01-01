@@ -17,7 +17,7 @@ from test_project_scripts import BASH4_ONLY, BASICS, write_tool
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "update-playbook"
 URL = "https://github.com/SutraNayan/ai-engineering-playbook.git"
-SKILLS = ("start-a-project", "audit-a-project")
+SKILLS = ("start-a-project", "audit-a-project", "set-up-checks")
 NAME = "SutraNayan/ai-engineering-playbook"
 # It behaves like Claude Code 2.1.358 did on 2026-12-30. It installs from its own copy of the
 # marketplace, which only `marketplace update` refreshes. The files in $STATE: `source` (where
@@ -397,7 +397,7 @@ def test_remove_takes_it_all_away(computer: Computer) -> None:
     computer.run()
     code, out, err = computer.run(computer.command, "--remove")
     assert (code, err) == (0, "")
-    assert out.count("OK  Removed") == 4
+    assert out.count("OK  Removed") == 5
     assert [p for p in computer.home.rglob("*") if p.is_file()] == []
     assert list((computer.home / ".agents" / "skills").iterdir()) == []
     assert not (computer.state / "plugin").exists()

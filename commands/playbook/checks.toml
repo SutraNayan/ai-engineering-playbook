@@ -1,0 +1,5 @@
+# Gemini CLI custom command /playbook:checks. Format: docs/learn/ai-tool-adapters.md.
+description = "Find what should check the languages and libraries this project uses, and set it up after a yes (the set-up-checks skill)."
+prompt = """
+Activate the `set-up-checks` skill and follow it from the top.
+"""
