@@ -70,7 +70,9 @@ SCHEDULES: tuple[str, ...] = get_args(Schedule.__value__)
 SIZES: tuple[str, ...] = get_args(Size.__value__)
 
 # The profiles that turn on a flag: choosing one means the project has screens.
-PROFILE_FLAGS: dict[str, str] = {"web-app": "screens", "nextjs": "screens", "astro": "screens"}
+PROFILE_FLAGS: dict[str, str] = dict.fromkeys(
+    ("web-app", "nextjs", "astro", "javascript-site"), "screens"
+)
 
 # One `uses:` value: an action pinned to a full commit, then its version as a comment.
 PINNED_ACTION = re.compile(r"[\w.-]+/[\w./-]+@[0-9a-f]{40} # v\d\S*")

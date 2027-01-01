@@ -48,7 +48,7 @@ why = "Finds packages with known security holes"
 name = "JavaScript"
 area = "Languages"
 found_by = ["JavaScript"]
-ready = ""
+ready = "javascript-site"
 link = "https://developer.mozilla.org/en-US/docs/Web/JavaScript"
 looked_up = "2027-01-01"
 

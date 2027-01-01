@@ -13,7 +13,7 @@
         [--labels CSV] [--machine]
     python3 scripts/playbook_check.py test-results ID FILE [--collected FILE]
     python3 scripts/playbook_check.py swap-tests --adapters DIR --tests DIR
-        --kind python|typescript
+        --kind javascript|python|typescript
     python3 scripts/playbook_check.py [--root PATH] what-works
 
 Each command but `lane` exits 0 when clean. Otherwise it prints one line per problem,
@@ -206,12 +206,13 @@ INSTALLED_FOLDERS = frozenset(
 KIT_SCRIPTS = frozenset({"scripts/playbook_check.py"})
 # Per kind of project: the stand-in's file name and the swap test's path under --tests.
 SWAP_KINDS: dict[str, tuple[str, str]] = {
+    "javascript": ("fake.js", "{name}.test.js"),
     "python": ("fake.py", "test_{name}.py"),
     "typescript": ("fake.ts", "{name}.test.ts"),
 }
 SWAP_EXEMPT = frozenset({"settings"})
 # Files that may sit directly in the adapters folder.
-SWAP_LOOSE_FILES = frozenset({"__init__.py", "index.ts", "README.md"})
+SWAP_LOOSE_FILES = frozenset({"__init__.py", "index.js", "index.ts", "README.md"})
 # The risky areas the owner fills in at project start. `guard-rails` and `new-package` are
 # also careful, but the checker detects those itself in every project.
 CAREFUL_KEYS: tuple[str, ...] = (

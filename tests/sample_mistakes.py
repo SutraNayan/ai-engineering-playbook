@@ -337,7 +337,157 @@ ASTRO = (
     ),
 )
 
-MISTAKES: dict[str, tuple[Mistake, ...]] = {"astro": ASTRO, "nextjs": NEXTJS}
+PAGE = "web/src/index.html"
+JS_TEST = (
+    'import { expect, test } from "vitest";\nimport { total } from "../src/core/price.js";\n\n'
+)
+ADD = "/** @param {number} a @param {number} b */\nexport const total = (a, b) => "
+
+JAVASCRIPT = (
+    Mistake(
+        "CQ-1",
+        "two parts of a page with the same name",
+        "no-dup-id",
+        swaps=((PAGE, "</h1>", '</h1>\n      <p id="main">Twice</p>'),),
+    ),
+    Mistake(
+        "CQ-1",
+        "code from another address without a fingerprint",
+        "require-sri",
+        swaps=(
+            (
+                PAGE,
+                '<script type="module" src="main.js"></script>',
+                '<script type="module" src="main.js"></script>\n'
+                '    <script src="https://cdn.example.com/map.js"></script>',
+            ),
+        ),
+    ),
+    Mistake(
+        "CQ-1",
+        "a value that is never used",
+        "no-unused-vars",
+        {"web/src/core/unused.js": "const forgotten = 1;\nexport {};\n"},
+    ),
+    Mistake(
+        "CQ-1",
+        "a colour outside the design",
+        "color-no-hex",
+        {"web/src/styles/zz.css": "h2 {\n  color: #f00;\n}\n"},
+    ),
+    Mistake(
+        "CQ-2",
+        "a name that breaks the standard",
+        "naming-convention",
+        {"web/src/core/names.js": "export const Bad_name = 1;\n"},
+    ),
+    Mistake(
+        "CQ-3",
+        "a text where a number belongs",
+        "TS2345",
+        {"web/src/core/price.js": f'{ADD}a + b;\nexport const wrong = total("1", 2);\n'},
+    ),
+    Mistake(
+        "CQ-4",
+        "a function with too many paths",
+        "complexity",
+        {"web/src/core/many.js": MANY_PATHS.replace(": number", "")},
+    ),
+    Mistake(
+        "CQ-6",
+        "a rule that needs an adapter",
+        "core-imports-nothing-outer",
+        {
+            "web/src/adapters/maps/live.js": "export const place = 1;\n",
+            "web/src/core/out.js": 'export { place } from "../adapters/maps/live.js";\n',
+        },
+    ),
+    Mistake(
+        "CQ-8",
+        "a file that reaches inside another part",
+        "src/core/pipeline/index.js → src/core/scoring/rules.js",
+        {
+            "web/src/core/scoring/index.js": 'export { weight } from "./rules.js";\n',
+            "web/src/core/scoring/rules.js": "export const weight = 1;\n",
+            "web/src/core/pipeline/index.js": 'export { weight } from "../scoring/rules.js";\n',
+        },
+    ),
+    Mistake(
+        "CQ-9",
+        "a feature that loads code from another address",
+        "src/features/places/index.js → https://cdn.example.com/map.js",
+        {
+            "web/src/features/places/index.js": "export { map } from "
+            '"https://cdn.example.com/map.js";\n'
+        },
+    ),
+    Mistake(
+        "RE-2",
+        "a rule that gives the wrong answer",
+        "1 failed",
+        {
+            "web/src/core/price.js": f"{ADD}a - b;\n",
+            "web/tests/price.test.js": f'{JS_TEST}test("total", () => {{\n'
+            "  expect(total(1, 2)).toBe(3);\n});\n",
+        },
+    ),
+    Mistake(
+        "RE-3",
+        "a rule whose test notices nothing",
+        "mutation score: 33%",
+        {
+            "web/src/core/price.js": f"{ADD}a + b * 2;\n",
+            "web/tests/price.test.js": f'{JS_TEST}test("total", () => {{\n'
+            '  expect(total(1, 2)).toBeTypeOf("number");\n});\n',
+        },
+    ),
+    Mistake(
+        "RE-4",
+        "a home page without its heading",
+        "the home screen opens",
+        swaps=((PAGE, "<h1>", "<p>"), (PAGE, "</h1>", "</p>")),
+    ),
+    Mistake(
+        "RE-6",
+        "an adapter without a stand-in",
+        "adapter maps has no stand-in",
+        {"web/src/adapters/maps/live.js": "export const place = 1;\n"},
+    ),
+    Mistake(
+        "SE-2",
+        "a visitor's text shown as page code",
+        "text-shown-as-page-code",
+        {
+            "web/src/features/notes/index.js": "/** @param {HTMLElement} place */\n"
+            "export function show(place) {\n  place.innerHTML = location.hash;\n}\n"
+        },
+    ),
+    Mistake(
+        "SE-2",
+        "a visitor's text run as code",
+        "text-run-as-code",
+        {"web/src/features/run/index.js": "export const run = () => eval(location.hash);\n"},
+    ),
+    Mistake("SE-3", "a package with known holes", "lodash", command=OLD_PACKAGE),
+    Mistake(
+        "AC-1",
+        "a picture nobody described",
+        "image-alt",
+        swaps=((PAGE, "</h1>", '</h1>\n      <img src="a.png" width="9" height="9" />'),),
+    ),
+    Mistake(
+        "PE-1",
+        "a page that sends far too much",
+        "resource-summary",
+        {"web/src/main.js": f'console.log("{noise(400)}".length);\n'},
+    ),
+)
+
+MISTAKES: dict[str, tuple[Mistake, ...]] = {
+    "astro": ASTRO,
+    "javascript-site": JAVASCRIPT,
+    "nextjs": NEXTJS,
+}
 
 
 def plant_mistake(

@@ -1,0 +1,119 @@
+# The holes that matter most in a web project (SE-2), found with rules of the project's own.
+# semgrep's downloaded rules miss most of these: tried on 2027-01-01 with semgrep 1.188.0,
+# one example of each hole and one safe way to write the same thing.
+#
+# What they can't see: a text that is put together in one place and used in another. A
+# reviewer looks for that. If a finding is safe, ask the owner, then write
+# `// nosemgrep: <the rule's id>` on the line above it, with the reason.
+rules:
+  - id: text-in-a-database-question
+    languages: [javascript, typescript]
+    severity: HIGH
+    message: >-
+      SE-2: a text is glued into a database question, so a visitor can read or delete
+      everything → give the value separately: query("... where name = $1", [name])
+    patterns:
+      - pattern: $DB.$METHOD($SQL, ...)
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: ^(query|execute|exec|run|all|get|prepare|raw|unsafe|\$queryRawUnsafe|\$executeRawUnsafe)$
+      - metavariable-regex:
+          metavariable: $SQL
+          regex: (?is)^["'`(\s]*(select\s.*\sfrom|insert\s+into|update\s.*\sset|delete\s+from|(create|alter|drop)\s+(table|index|view|role|database|schema)|with\s.*\sas)\s
+      - metavariable-pattern:
+          metavariable: $SQL
+          pattern-either:
+            - pattern: $A + $B
+            - pattern: "`...${$VALUE}...`"
+  - id: text-run-as-a-command
+    languages: [javascript, typescript]
+    severity: HIGH
+    message: >-
+      SE-2: a text is run as a command on the computer, so a visitor can run their own →
+      use execFile with a fixed program and a list of values, or don't run a program at all
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-inside: |
+                  import { $RUN } from "$MODULE";
+                  ...
+              - pattern: $RUN($COMMAND, ...)
+          - patterns:
+              - pattern-inside: |
+                  import * as $ALL from "$MODULE";
+                  ...
+              - pattern: $ALL.$RUN($COMMAND, ...)
+          - patterns:
+              - pattern-inside: |
+                  import $ALL from "$MODULE";
+                  ...
+              - pattern: $ALL.$RUN($COMMAND, ...)
+      - metavariable-regex:
+          metavariable: $MODULE
+          regex: ^(node:)?child_process$
+      - metavariable-regex:
+          metavariable: $RUN
+          regex: ^exec(Sync)?$
+      - metavariable-pattern:
+          metavariable: $COMMAND
+          patterns:
+            - pattern: $ANY
+            - pattern-not: '"..."'
+  - id: text-run-as-code
+    languages: [javascript, typescript]
+    severity: HIGH
+    message: >-
+      SE-2: a text is run as code → find another way; almost nothing needs this
+    patterns:
+      - pattern-either:
+          - pattern: eval($CODE)
+          - pattern: new Function(..., $CODE)
+      - metavariable-pattern:
+          metavariable: $CODE
+          patterns:
+            - pattern: $ANY
+            - pattern-not: '"..."'
+  - id: text-shown-as-page-code
+    languages: [javascript, typescript]
+    severity: HIGH
+    message: >-
+      SE-2: a text goes into the page as code, so a visitor's text can run in someone else's
+      browser → show it as plain text. For structured data, use
+      JSON.stringify(data).replace(/</g, "\\u003c")
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern: "{ __html: $HTML }"
+              - pattern-not: "{ __html: JSON.stringify(...).replace(/</g, ...) }"
+          - pattern: $ELEMENT.innerHTML = $HTML
+          - pattern: $ELEMENT.outerHTML = $HTML
+          - pattern: $ELEMENT.insertAdjacentHTML($WHERE, $HTML)
+          - pattern: document.write($HTML)
+      - metavariable-pattern:
+          metavariable: $HTML
+          patterns:
+            - pattern: $ANY
+            - pattern-not: '"..."'
+  - id: password-kept-with-a-fast-hash
+    languages: [javascript, typescript]
+    severity: HIGH
+    message: >-
+      SE-2: a password is scrambled in a way that is quick to guess → use scrypt from
+      node:crypto, with a new salt for each person
+    patterns:
+      - pattern: $HASH.update($PASSWORD)
+      - metavariable-regex:
+          metavariable: $PASSWORD
+          regex: (?i).*(password|passphrase|passwd|pwd)
+      - metavariable-pattern:
+          metavariable: $HASH
+          pattern-either:
+            - pattern: createHash(...)
+            - pattern: $CRYPTO.createHash(...)
+  - id: safe-connection-switched-off
+    languages: [javascript, typescript]
+    severity: HIGH
+    message: >-
+      SE-2: this talks to a server without checking who it is → take rejectUnauthorized out;
+      if the server has its own certificate, give that in ca
+    pattern: "{..., rejectUnauthorized: false, ...}"

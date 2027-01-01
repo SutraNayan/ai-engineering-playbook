@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 LANGUAGES = ROOT / "profiles" / "language"
 QUESTIONS = load_questions(ROOT / "playbook" / "questions.toml")
 SETS = sorted(MISTAKES)
-WEB = ("astro", "nextjs")
+WEB = ("astro", "javascript-site", "nextjs")
 TYPESCRIPT = load_profile(LANGUAGES / "typescript-web")
 # Files that say the same in every set that has them: change one, change them all.
 SAME = (
@@ -27,7 +27,6 @@ SAME = (
     "full/web/src/core/ports/index.ts",
     "full/web/tests/core.test.ts",
     "full/web/tests/settings.test.ts",
-    "full/web/tests/swap/README.md",
     "small/web/tests/rules.test.ts",
     "small/web/tests/settings.test.ts",
 )

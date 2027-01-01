@@ -692,8 +692,8 @@ def _values(opts: InitOptions, questions: list[Question], plan: _Plan) -> dict[s
 def init_project(opts: InitOptions) -> list[Path]:
     """Make the project in `opts.target`; return the files written.
 
-    Some profiles turn on a flag (see `PROFILE_FLAGS`): `web-app`, `nextjs` and `astro` mean
-    `screens`.
+    Some profiles turn on a flag (see `PROFILE_FLAGS`): `web-app`, `nextjs`, `astro` and
+    `javascript-site` mean `screens`.
     """
     _check_options(opts)
     chosen_names = [*opts.languages, *opts.products]

@@ -1,0 +1,29 @@
+// Outside code is used only in its adapter (CQ-9). A page without a build step can't use an
+// npm package: outside code comes from a web address, or from a copy in the project.
+// - src/core/ uses no outside code at all.
+// - Everything else in src/ uses it only through src/adapters/, one folder for each.
+// A web address counts, such as import("https://..."), and so does a package's name. A
+// <script> in the HTML with a web address is checked by html-validate (CQ-1): it needs a
+// fingerprint, so nobody can change that code without you noticing.
+//
+// The list of what the owner approved for the pages is the "pathNot" line: (?!) matches
+// nothing. Adding to it loosens a check, so it is a careful change with a decision record.
+//
+// Confirmed on 2027-01-01 with dependency-cruiser 18.9.0: an import of a web address or of a
+// package that is not installed is "couldNotResolve", and to.pathNot is matched against the
+// name as written.
+{
+  "forbidden": [
+    {
+      "name": "CQ-9 only src/adapters uses outside code",
+      "comment": "CQ-9: code outside src/adapters uses outside code → move the import into its adapter in src/adapters, or ask the owner to approve it for the pages",
+      "severity": "error",
+      "from": { "path": "^src/", "pathNot": "^src/adapters/" },
+      "to": { "path": "^(?![./]|src/)", "pathNot": "^(?!)" }
+    }
+  ],
+  "options": {
+    "doNotFollow": { "path": "node_modules" },
+    "reporterOptions": { "err": { "showExternalModulesUnresolved": true } }
+  }
+}

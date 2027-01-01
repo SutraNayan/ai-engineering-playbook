@@ -7,7 +7,7 @@
 # `// nosemgrep: <the rule's id>` on the line above it, with the reason.
 rules:
   - id: text-in-a-database-question
-    languages: [typescript]
+    languages: [javascript, typescript]
     severity: HIGH
     message: >-
       SE-2: a text is glued into a database question, so a visitor can read or delete
@@ -26,7 +26,7 @@ rules:
             - pattern: $A + $B
             - pattern: "`...${$VALUE}...`"
   - id: text-run-as-a-command
-    languages: [typescript]
+    languages: [javascript, typescript]
     severity: HIGH
     message: >-
       SE-2: a text is run as a command on the computer, so a visitor can run their own →
@@ -60,7 +60,7 @@ rules:
             - pattern: $ANY
             - pattern-not: '"..."'
   - id: text-run-as-code
-    languages: [typescript]
+    languages: [javascript, typescript]
     severity: HIGH
     message: >-
       SE-2: a text is run as code → find another way; almost nothing needs this
@@ -74,7 +74,7 @@ rules:
             - pattern: $ANY
             - pattern-not: '"..."'
   - id: text-shown-as-page-code
-    languages: [typescript]
+    languages: [javascript, typescript]
     severity: HIGH
     message: >-
       SE-2: a text goes into the page as code, so a visitor's text can run in someone else's
@@ -95,7 +95,7 @@ rules:
             - pattern: $ANY
             - pattern-not: '"..."'
   - id: password-kept-with-a-fast-hash
-    languages: [typescript]
+    languages: [javascript, typescript]
     severity: HIGH
     message: >-
       SE-2: a password is scrambled in a way that is quick to guess → use scrypt from
@@ -111,7 +111,7 @@ rules:
             - pattern: createHash(...)
             - pattern: $CRYPTO.createHash(...)
   - id: safe-connection-switched-off
-    languages: [typescript]
+    languages: [javascript, typescript]
     severity: HIGH
     message: >-
       SE-2: this talks to a server without checking who it is → take rejectUnauthorized out;

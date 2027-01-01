@@ -29,7 +29,7 @@ Tested in a ready-made set. [Official page](https://www.typescriptlang.org/).
 
 ### JavaScript
 
-Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https://developer.mozilla.org/en-US/docs/Web/JavaScript).
+Tested in a ready-made set. [Official page](https://developer.mozilla.org/en-US/docs/Web/JavaScript).
 
 | The question | Tool | Made by | Why |
 |---|---|---|---|
