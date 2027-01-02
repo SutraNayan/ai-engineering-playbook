@@ -12,7 +12,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from playbook_tools import audit, doccheck, generated, init
+from playbook_tools import audit, doccheck, generated, guide, init
 
 type Subparsers = argparse._SubParsersAction[argparse.ArgumentParser]  # pyright: ignore[reportPrivateUsage]
 type Registrar = Callable[[Subparsers], None]
@@ -24,6 +24,7 @@ COMMAND_MODULES: list[Registrar] = [
     doccheck.register,
     init.register,
     audit.register,
+    guide.register,
 ]
 
 

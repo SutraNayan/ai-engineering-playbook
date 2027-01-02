@@ -78,8 +78,10 @@
 #   (https://stryker-mutator.io/docs/stryker-js/configuration/); the mutation score
 #   (killed + timeout) / (killed + timeout + survived + no coverage) in
 #   https://stryker-mutator.io/docs/General/faq/.
-# - semgrep 1.188.0: as in python-service. https://semgrep.dev/c/p/typescript
-#   answered 200; its 74 rules are the same file as p/javascript. The SE-7 rule's
+# - semgrep 1.188.0: as in python-service. SE-2 used
+#   the 74 rules of p/typescript until 2027-01-01, when they missed most of the holes tried on
+#   them. It now uses the wide default set (p/default) and seven rules of the project's own, in
+#   web/.semgrep/safety.yml, which caught all of them. The SE-7 rule's
 #   syntax is confirmed in a comment at the top of web/.semgrep/settings.yml
 #   (2026-12-27).
 # - npm 10.9.9: `npm ci` fails when package.json and package-lock.json disagree
@@ -152,6 +154,7 @@ guard_rails = [
   "web/depcruise-front-doors.json",
   "web/depcruise-outside-packages.json",
   "web/.semgrep/settings.yml",
+  "web/.semgrep/safety.yml",
 ]
 
 [[files]]
@@ -287,10 +290,10 @@ workdir = "web"
 publisher = "The engineering playbook's own checker, scripts/playbook_check.py, copied into every project; standard library only, no outside package; checked 2026-12-26"
 
 [answers.SE-2]
-tool = "semgrep, TypeScript rules (p/typescript)"
-command = "uvx semgrep@1.188.0 scan --config p/typescript --error --metrics=off --quiet src"
+tool = "semgrep, its default rules and the project's own safety rules (.semgrep/safety.yml)"
+command = "uvx semgrep@1.188.0 scan --config p/default --config .semgrep/safety.yml --error --metrics=off --quiet src $(ls index.html 2>/dev/null)"
 workdir = "web"
-publisher = "Semgrep Inc., LGPL-2.1 licence; github.com/semgrep/semgrep; on PyPI since 2020-05-06, latest release 1.188.0 (2026-12-02), about 24 million downloads last month (pypistats.org); the p/typescript rules come from Semgrep's registry at semgrep.dev; chosen in Maya; checked 2026-12-08"
+publisher = "Semgrep Inc., LGPL-2.1 licence; github.com/semgrep/semgrep; on PyPI since 2020-05-06, latest release 1.188.0 (2026-12-02), about 24 million downloads last month (pypistats.org); the p/default rules come from Semgrep's registry at semgrep.dev; chosen in Maya; checked 2026-12-08"
 
 [answers.SE-7]
 tool = "semgrep, settings rule (.semgrep/settings.yml)"
@@ -306,3 +309,32 @@ publisher = "npm, owned by GitHub (a Microsoft company), Artistic-2.0 licence; g
 
 [answers.PE-1]
 gap = "budgets are set per product type"
+
+# The lines this profile adds to docs/libraries.md (EN-8), in plain words.
+[[library]]
+names = ["TypeScript", "JavaScript"]
+does = "The language of the screens, and of the tools' settings files"
+checked_by = "Prettier, ESLint, TypeScript's own check and Vitest"
+why = "To catch messy code, mixed-up values and a feature that stops working"
+max_size = "small"
+
+[[library]]
+names = ["TypeScript", "JavaScript"]
+does = "The language of the screens, and of the tools' settings files"
+checked_by = "Prettier, ESLint, TypeScript's own check, Vitest, semgrep, dependency-cruiser and Stryker"
+why = "To catch messy code, mixed-up values, broken features, unsafe code, parts that get tangled, and tests that notice nothing"
+min_size = "full"
+
+[[library]]
+names = ["eslint", "@eslint/js", "typescript-eslint", "prettier", "vitest", "@vitest/coverage-v8"]
+does = "The tools that do the checking"
+checked_by = "Nothing more"
+why = "They run on your computer and on GitHub, never for the people who use the project"
+max_size = "small"
+
+[[library]]
+names = ["eslint", "@eslint/js", "typescript-eslint", "prettier", "vitest", "@vitest/coverage-v8", "dependency-cruiser", "@stryker-mutator/core", "@stryker-mutator/vitest-runner"]
+does = "The tools that do the checking"
+checked_by = "npm audit"
+why = "Other people wrote them, so they can have known security holes too"
+min_size = "full"

@@ -32,7 +32,7 @@ def load_text(tmp_path: Path, text: str) -> list[questions.Question]:
 def test_ids_unique_and_prefixed_by_group() -> None:
     loaded = questions.load_questions(CATALOGUE)
     ids = [q.id for q in loaded]
-    assert len(ids) == len(set(ids)) == 45
+    assert len(ids) == len(set(ids)) == 46
     assert {q.group for q in loaded} == set(questions.GROUPS)
     for q in loaded:
         assert questions.PREFIXES[q.id.split("-")[0]] == q.group
@@ -51,7 +51,19 @@ def test_document_questions_name_a_fixed_place() -> None:
 def test_small_set_is_exactly() -> None:
     loaded = questions.load_questions(CATALOGUE)
     small = {q.id for q in loaded if q.min_size == "small"}
-    assert small == {"CQ-1", "CQ-3", "RE-2", "RE-7", "SE-1", "SE-7", "EN-1", "EN-2", "EN-7", "EX-1"}
+    assert small == {
+        "CQ-1",
+        "CQ-3",
+        "RE-2",
+        "RE-7",
+        "SE-1",
+        "SE-7",
+        "EN-1",
+        "EN-2",
+        "EN-7",
+        "EN-8",
+        "EX-1",
+    }
 
 
 def test_good_entry_loads(tmp_path: Path) -> None:

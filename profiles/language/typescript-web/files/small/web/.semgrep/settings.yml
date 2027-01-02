@@ -15,7 +15,7 @@
 # strings or settings.ts.
 rules:
   - id: settings-read-in-one-place
-    languages: [typescript]
+    languages: [javascript, typescript]
     severity: HIGH
     message: >-
       SE-7: this code reads an environment variable outside settings.ts →

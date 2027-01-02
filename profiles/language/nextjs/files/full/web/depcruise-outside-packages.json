@@ -1,0 +1,120 @@
+// Outside packages are imported only in their adapter (CQ-9). The check fails by default:
+// - src/core/ imports no npm package and no Node.js built-in (such as node:fs), except the
+//   approved core helpers.
+// - Everything else in src/ imports npm packages only from the approved UI packages: the
+//   pages (src/app/, src/features/, src/styles/), and any other file or folder, such as a
+//   new src/lib/.
+// - Only src/adapters/ may import any package.
+// - Type declaration files (.d.ts) are left out: they hold no code that runs.
+// Type-only imports (import type) and re-exports (export ... from) count. A package nobody
+// listed in package.json counts too, and so does one that is not installed: an import that
+// cannot be found and does not start with . or / (a file of the project, such as
+// ./logo.svg, starts with one) fails everywhere but src/adapters/. An
+// import made at run time with a name worked out while running (await import(name)) is
+// not seen.
+//
+// The two approved lists are the "pathNot" lines of the first two rules below: the first
+// rule's is the approved core helpers, the second rule's the approved UI packages. Each is a
+// regular expression on the path the import resolves to. (?!) matches nothing: the core's list is
+// empty until the owner approves a package. The UI list starts with Next.js and React. To
+// approve one, write its name in brackets, such as "^node_modules/(zod)/", or
+// "^node_modules/(zod|date-fns)/" for two. The owner approves
+// each addition, and each one is recorded in a decision record (docs/adr/). Adding one
+// loosens a check, so it is a careful change.
+//
+// The third rule's "pathNot" leaves out files of the project, whose imports start with . or
+// /. A build plugin's virtual module (such as virtual:pwa-register or ~icons/mdi/home) cannot
+// be found either, so it fails there too. To let one through outside src/adapters, widen
+// that "pathNot" by the module's prefix, for example from "^[./]" to "^([./]|virtual:)".
+// The owner approves it and it is recorded in a decision record, as above: it loosens a
+// check, so it is a careful change.
+//
+// This file sets only CQ-9's rules; .dependency-cruiser.json keeps CQ-6's, so each check
+// reports under its own question. Run it with
+// `depcruise src --config depcruise-outside-packages.json`.
+//
+// Confirmed on 2026-12-27 against dependency-cruiser 18.9.0 (tag v18.9.0 of
+// https://github.com/sverweij/dependency-cruiser) and in runs with it:
+// - --config: doc/cli.md; a .json config is read as JSON5, so these comments are allowed
+//   (src/config-utl/extract-depcruise-config/read-config.mjs);
+// - to.dependencyTypes and the npm and core types: doc/rules-reference.md
+//   ("dependencyTypes and dependencyTypesNot"); a package installed but not in package.json
+//   is npm-no-pkg (src/extract/resolve/determine-dependency-types.mjs);
+// - from.pathNot and to.pathNot: doc/rules-reference.md; an empty list there would match everything
+//   (src/main/helpers.mjs joins a list with "|"), so the empty list is (?!);
+// - to.couldNotResolve (an import that cannot be found, such as a package that is not
+//   installed; its dependency type is "unknown", so the npm types above miss it):
+//   doc/rules-reference.md ("couldNotResolve") and types/restrictions.d.mts; on an import
+//   that cannot be found, to.pathNot is matched against the name as written (seen in runs);
+// - options.tsPreCompilationDeps (type-only imports count): doc/options-reference.md;
+// - options.enhancedResolveOptions exportsFields, conditionNames and mainFields: in
+//   doc/options-reference.md, with the values `depcruise --init` writes
+//   (src/cli/init-config/config-template.mjs and build-config.mjs). Without them a package
+//   that names its files only in "exports" (vite, for one) is not found and so not caught;
+// - options.reporterOptions.err.showExternalModulesUnresolved (print a package's name, not
+//   its file): doc/options-reference.md ("err, err-long and err-html").
+{
+  "forbidden": [
+    {
+      "name": "CQ-9 the core imports no npm package and no Node.js built-in",
+      "comment": "CQ-9: the core imports an outside package → move the import into its adapter in src/adapters and use it through an interface in src/core/ports, or ask the owner to approve a small helper the core needs",
+      "severity": "error",
+      "from": { "path": "^src/core/" },
+      "to": {
+        "dependencyTypes": [
+          "npm",
+          "npm-dev",
+          "npm-optional",
+          "npm-peer",
+          "npm-bundled",
+          "npm-no-pkg",
+          "npm-unknown",
+          "core"
+        ],
+        "pathNot": "^node_modules/(?!)"
+      }
+    },
+    {
+      "name": "CQ-9 only src/adapters import npm packages other than approved UI packages",
+      "comment": "CQ-9: code outside src/adapters imports an npm package that is not an approved UI package → move the import into its adapter in src/adapters, or ask the owner to approve it as a UI package",
+      "severity": "error",
+      "from": {
+        "path": "^src/",
+        "pathNot": "^src/(core|adapters)/|\\.d\\.ts$"
+      },
+      "to": {
+        "dependencyTypes": [
+          "npm",
+          "npm-dev",
+          "npm-optional",
+          "npm-peer",
+          "npm-bundled",
+          "npm-no-pkg",
+          "npm-unknown"
+        ],
+        "pathNot": "^node_modules/(next|react|react-dom|@types/react|@types/react-dom)/"
+      }
+    },
+    {
+      "name": "CQ-9 only src/adapters import a package or module that cannot be found",
+      "comment": "CQ-9: code outside src/adapters imports a package that is not installed, or a build plugin's virtual module, so this check cannot tell what it is → install the package and add it to package.json (then the rules above check it), move the import into its adapter in src/adapters, or ask the owner to approve the virtual module (the comment at the top of this file says how)",
+      "severity": "error",
+      "from": {
+        "path": "^src/",
+        "pathNot": "^src/adapters/|\\.d\\.ts$"
+      },
+      "to": { "couldNotResolve": true, "pathNot": "^[./]" }
+    }
+  ],
+  "options": {
+    "doNotFollow": { "path": "node_modules" },
+    "tsConfig": { "fileName": "tsconfig.json" },
+    "tsPreCompilationDeps": true,
+    "enhancedResolveOptions": {
+      "exportsFields": ["exports"],
+      "conditionNames": ["import", "require", "node", "default", "types"],
+      "mainFields": ["module", "main", "types", "typings"]
+    },
+    "reporterOptions": { "err": { "showExternalModulesUnresolved": true } }
+  }
+}

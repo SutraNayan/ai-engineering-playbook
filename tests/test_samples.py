@@ -31,14 +31,14 @@ import yaml  # pyright: ignore[reportMissingModuleSource, reportMissingTypeStubs
 
 from playbook_tools import cli, generated, init
 from playbook_tools.compose import Composition, compose
-from playbook_tools.profiles import PRODUCT_FLAGS, fits
+from playbook_tools.profiles import PROFILE_FLAGS, fits
 from playbook_tools.questions import Question, load_questions
+from sample_mistakes import MISTAKES, plant_mistake
 from test_init import confirm_lanes
 
 ROOT = generated.find_root()
 WORKFLOW = ROOT / ".github" / "workflows" / "samples.yml"
 PINNED_USES = re.compile(r"^\s*-?\s*uses: [\w.-]+/[\w./-]+@[0-9a-f]{40} # v\d\S*$")
-SAMPLES_COMMAND = "uv run pytest -m slow -k sample"
 FIRST_COMMIT = "feat: start the project from the playbook\n\nBuilt-with: claude\n"
 # The checks scripts/check runs itself, whatever the profiles are.
 KIT_CHECKS = ("CQ-5", "EN-7", "SE-6", "RE-7", "CQ-7", "SE-1")
@@ -80,12 +80,24 @@ SAMPLES = (
     ),
     # A web app on its own.
     Sample("full-web", "Studio Site", "full", ("typescript-web",), ("web-app",), ("screens",)),
+    # A Python service on its own.
+    Sample("full-python", "Orders App", "full", ("python-service",), (), ()),
+    # The sets of release 1.5.0, each in both sizes.
+    Sample("small-nextjs", "Lead Notes", "small", ("nextjs",), (), ()),
+    Sample("full-nextjs", "Studio Site", "full", ("nextjs",), (), ()),
+    Sample("small-astro", "Lead Notes", "small", ("astro",), (), ()),
+    Sample("full-astro", "Studio Site", "full", ("astro",), (), ()),
+    Sample("small-javascript", "Lead Notes", "small", ("javascript-site",), (), ()),
+    Sample("full-javascript", "Studio Site", "full", ("javascript-site",), (), ()),
+    Sample("small-service", "Lead Notes", "small", ("typescript-service",), (), ()),
+    Sample("full-service", "Orders Desk", "full", ("typescript-service",), (), ()),
 )
 
 
 def sample_flags(sample: Sample) -> set[str]:
     """The flags init works with: the ones given plus those the products turn on."""
-    return set(sample.flags) | {PRODUCT_FLAGS[p] for p in sample.products if p in PRODUCT_FLAGS}
+    chosen = (*sample.languages, *sample.products)
+    return set(sample.flags) | {PROFILE_FLAGS[p] for p in chosen if p in PROFILE_FLAGS}
 
 
 def applicable(questions: list[Question], sample: Sample) -> list[str]:
@@ -251,12 +263,22 @@ EARLY_EXITS = {
     "python-service": ("server/tests/test_zz_stops_early.py", "import os\n\nos._exit(0)\n"),
     "typescript-web": ("web/tests/zz-stops-early.test.ts", "process.exit(0);\n"),
     "web-app": ("web/e2e/zz-stops-early.spec.ts", "process.exit(0);\n"),
+    "nextjs": ("web/tests/zz-stops-early.test.ts", "process.exit(0);\n"),
+    "astro": ("web/tests/zz-stops-early.test.ts", "process.exit(0);\n"),
+    "javascript-site": ("web/tests/zz-stops-early.test.js", "process.exit(0);\n"),
+    "typescript-service": ("server/tests/zz-stops-early.test.ts", "process.exit(0);\n"),
 }
 # The checks each such file must make fail (ruling R39), by question ID and tool.
 EARLY_EXIT_FAILS = {
     "python-service": (("RE-2", "pytest with pytest-cov"),),
     "typescript-web": (("RE-2", "Vitest with its v8 coverage"),),
     "web-app": (("RE-4", "Playwright"), ("AC-1", "axe-core in Playwright, and a keyboard test")),
+    "nextjs": (("RE-2", "Vitest with its v8 coverage, and Testing Library"),),
+    "astro": (("RE-2", "Vitest with its v8 coverage"),),
+    "javascript-site": (("RE-2", "Vitest with its v8 coverage, in jsdom"),),
+    "typescript-service": (
+        ("RE-2", "Vitest with its v8 coverage, and a Postgres in memory (PGlite)"),
+    ),
 }
 STOPPED = ": the test run stopped before it finished"
 
@@ -340,13 +362,20 @@ EXTRA_FILES = {
 }
 
 
-def one_check(project: Path, qid: str, tool: str) -> subprocess.CompletedProcess[str]:
-    """Run one check's command from .playbook/checks.tsv in its folder, as scripts/check does."""
+def one_check(project: Path, qid: str, tool: str = "") -> subprocess.CompletedProcess[str]:
+    """Run one check's command from .playbook/checks.tsv in its folder, as scripts/check does.
+    Without a tool, run every check of the question until one fails."""
+    passed: list[subprocess.CompletedProcess[str]] = []
     text = (project / ".playbook" / "checks.tsv").read_text(encoding="utf-8")
     for line in text.splitlines():
         fields = line.split("\t")
-        if fields[0] == qid and fields[1] == tool:
-            return run(project / fields[3], "bash", "-c", fields[4])
+        if fields[0] == qid and tool in ("", fields[1]):
+            done = run(project / fields[3], "bash", "-c", fields[4])
+            if tool or done.returncode != 0:
+                return done
+            passed.append(done)
+    if passed:
+        return passed[-1]
     raise AssertionError(f"no {qid} {tool} line in checks.tsv")
 
 
@@ -393,6 +422,28 @@ def assert_bent_run_fails(
     )
 
 
+# --- Every ready-made set: one planted mistake for every check ---
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("name", sorted(MISTAKES))
+def test_sample_mistakes_are_all_caught(name: str, builds: Builds, tmp_path: Path) -> None:
+    sample = next(s for s in SAMPLES if s.languages == (name,) and s.size == "full")
+    project = tmp_path / sample.id
+    # A copied .venv still runs the programs of the sample it came from: make a new one.
+    unwanted = shutil.ignore_patterns(".venv")
+    shutil.copytree(builds.get(sample).project, project, symlinks=True, ignore=unwanted)
+    if (project / "server" / "uv.lock").is_file():
+        must_pass(project / "server", "uv", "sync")
+    missed: list[str] = []
+    for mistake in MISTAKES[name]:
+        wait_for_old_preview(project)
+        code, output = plant_mistake(project, mistake, one_check)
+        if code == 0 or mistake.shows not in output:
+            missed.append(f"{mistake.qid} {mistake.what}: exit {code}\n{output[-1500:]}")
+    assert not missed, "\n\n".join(missed)
+
+
 # --- The boundary checks of release 1.2.0: clean samples pass, planted violations fail ---
 
 NEW_CHECKS = ("CQ-8", "CQ-9", "RE-6", "SE-7")
@@ -401,8 +452,12 @@ LOG_LINK = re.compile(r"\| \[output\]\((?P<log>[^)]+)\) \|$")
 
 
 def new_checks_for(sample: Sample) -> tuple[str, ...]:
-    """The new checks a sample runs: small projects get only SE-7 (settings in one place)."""
-    return NEW_CHECKS if sample.size == "full" else ("SE-7",)
+    """The new checks a sample runs: small projects get only SE-7 (settings in one place).
+    A plain JavaScript page has no settings to read, so its set has no SE-7 check."""
+    checks = NEW_CHECKS if sample.size == "full" else ("SE-7",)
+    if sample.languages == ("javascript-site",):
+        return tuple(qid for qid in checks if qid != "SE-7")
+    return checks
 
 
 @pytest.mark.slow
@@ -755,6 +810,19 @@ def samples_workflow() -> dict[Any, Any]:
     return cast(dict[Any, Any], data)
 
 
+def slow_samples(which: str) -> list[str]:
+    """The slow tests of this file that `-k which` picks."""
+    done = subprocess.run(  # noqa: S603 (fixed arguments)
+        [sys.executable, "-m", "pytest", "-m", "slow", "-k", which, "--collect-only", "-q"]
+        + ["--no-cov", "tests/test_samples.py"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return sorted(line for line in done.stdout.splitlines() if "::" in line)
+
+
 def test_samples_workflow_triggers_pins_and_runs_the_slow_samples() -> None:
     flow = samples_workflow()
     # YAML 1.1 reads the key `on` as true.
@@ -777,7 +845,21 @@ def test_samples_workflow_triggers_pins_and_runs_the_slow_samples() -> None:
         for job in jobs.values()
         for step in cast(list[dict[str, Any]], job["steps"])
     ]
-    assert any(run.startswith(SAMPLES_COMMAND) for run in runs), runs
+    (run,) = [run for run in runs if "pytest" in run]
+    everything = slow_samples("sample")
+    shared: list[str] = []
+    for name in jobs["samples"]["strategy"]["matrix"]["sets"]:
+        # The workflow's own lines say which tests this job runs.
+        script = run.replace("uv run pytest -m slow -k", "printf '%s' ").split(" -rP")[0]
+        done = subprocess.run(  # noqa: S603 (fixed arguments)
+            ["bash", "-c", script],  # noqa: S607 (bash, found on PATH)
+            env={**os.environ, "SETS": name},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        shared += slow_samples(done.stdout)
+    assert sorted(shared) == everything, "each sample test runs in exactly one job"
     for job in jobs.values():
         assert 0 < job["timeout-minutes"] <= 120
 

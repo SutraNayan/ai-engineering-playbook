@@ -28,6 +28,7 @@ The table below is generated from `playbook/fixed-places.toml`. Do not edit it b
 | `docs/setup/README.md` | The from-zero setup guide | small and full | always |
 | `docs/QUALITY.md` | The trust statement and the latest check results | small and full | always |
 | `docs/what-works.md` | Each feature the owner has approved, and the tests that protect it | small and full | always |
+| `docs/libraries.md` | Every language, framework and library in use, what checks it, and why | small and full | always |
 | `docs/glossary.md` | Each project word with its one meaning | full only | always |
 | `docs/backlog.md` | Ideas waiting for a slice | full only | always |
 | `docs/security/threat-model.md` | What's sensitive and what protects it | full only | always |

@@ -1,0 +1,277 @@
+# The profile for a site or app built with Next.js, in one folder, web/. It stands alone: it
+# answers the questions typescript-web and web-app answer together for a Vite app.
+#
+# A small project gets one rules module, one settings module and a home page, and runs only
+# CQ-1, CQ-3, RE-2 and SE-7. A full project gets five folders in src/ and every check below.
+#
+# Confirmed on 2027-01-01, against the pages and in runs with the versions pinned here:
+# - ESLint: https://nextjs.org/docs/app/api-reference/config/eslint (`next lint` is gone since
+#   Next.js 16; eslint-config-next/core-web-vitals and /typescript are lists of settings).
+#   Many of its rules only warn, so CQ-1 runs with --max-warnings 0.
+# - Types: `next typegen` writes the types of the pages and their addresses before tsc runs.
+#   Next.js adds lines to tsconfig.json the first time it runs; the file here has them already.
+# - Tests: https://nextjs.org/docs/app/guides/testing/vitest. Vitest can't test a page that
+#   loads data on the server (an async Server Component), so src/app is left out of the
+#   coverage and tested end to end, as that page advises.
+# - Playwright and Lighthouse run against `next build` and `next start`, the built site.
+# - Settings: https://nextjs.org/docs/app/guides/environment-variables. A variable whose name
+#   starts with NEXT_PUBLIC_ is sent to every visitor; a rule in .semgrep/settings.yml looks
+#   for one that sounds like a secret.
+# - Budget: an empty Next.js page sends 136 KB of scripts (Lighthouse, 2027-01-01), so the
+#   limit here is 250 KB, not web-app's 150 KB. The time limits are the same.
+# - TypeScript stays below 6.1: typescript-eslint and eslint-config-next ask for that.
+# - semgrep's own set for Next.js (p/nextjs) has no rules today, and its sets for TypeScript,
+#   React and Node.js missed most of the holes tried here. So SE-2 uses its wide default set
+#   and the project's own rules in .semgrep/safety.yml, which caught all of them.
+name = "nextjs"
+kind = "language"
+summary = "README.md"
+requires = []
+
+code_roots = ["web/src"]
+
+setup = [
+  "cd web && if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi",
+  "if [ -f web/playwright.config.ts ]; then cd web && if [ \"${PLAYBOOK_SETUP_CI:-}\" = 1 ]; then node_modules/.bin/playwright install --with-deps chromium; else node_modules/.bin/playwright install chromium; fi; else echo \"no browser installed: the checks that open one come with full projects only\"; fi",
+]
+
+ci_setup = [
+  { uses = "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0", with = { node-version = "26" } },
+  "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2",
+]
+
+precommit = ["CQ-1", "CQ-3"]
+
+# The config files its checks read. A change that edits one is a careful change.
+guard_rails = [
+  "web/package.json",
+  "web/tsconfig.json",
+  "web/next.config.ts",
+  "web/eslint.config.js",
+  "web/.stylelintrc.json",
+  "web/vitest.config.ts",
+  "web/stryker.config.json",
+  "web/playwright.config.ts",
+  "web/lighthouserc.json",
+  "web/budget.json",
+  "web/.dependency-cruiser.json",
+  "web/depcruise-front-doors.json",
+  "web/depcruise-outside-packages.json",
+  "web/.semgrep/settings.yml",
+  "web/.semgrep/safety.yml",
+]
+
+[[files]]
+path = "files/shared"
+
+[[files]]
+path = "files/small"
+max_size = "small"
+
+[[files]]
+path = "files/full"
+min_size = "full"
+
+[[folder]]
+path = "web"
+holds = "The Next.js site: its settings (package.json, next.config.ts), its code and its tests"
+
+[[folder]]
+path = "web/src"
+holds = "The site's code: its rules in rules.ts, its settings in settings.ts, its pages in app and its look in styles"
+max_size = "small"
+
+[[folder]]
+path = "web/src"
+holds = "The site's code, in five folders: core, adapters, features, app and styles"
+min_size = "full"
+
+[[folder]]
+path = "web/src/app"
+holds = "The pages: each folder with a page.tsx is one address of the site"
+
+[[folder]]
+path = "web/src/styles"
+holds = "The look of the pages: colours, fonts and spacing"
+
+[[folder]]
+path = "web/src/core"
+holds = "The business rules, in plain TypeScript; imports nothing from adapters, features, styles or app"
+min_size = "full"
+
+[[folder]]
+path = "web/src/adapters"
+holds = "The database, outside services and npm packages other than approved UI packages, each in its own folder behind an interface in src/core/ports"
+min_size = "full"
+
+[[folder]]
+path = "web/src/features"
+holds = "What the pages do, one folder per feature, using the core rules and the adapters"
+min_size = "full"
+
+[[folder]]
+path = "web/e2e"
+holds = "The end-to-end tests: one file per approved journey, run on a desktop and a phone screen"
+min_size = "full"
+
+[[folder]]
+path = "web/tests"
+holds = "The site's tests, named after the requirements they prove"
+
+[tools.node]
+publisher = "OpenJS Foundation's Node.js project, MIT licence; github.com/nodejs/node; v26 (Lithium) is the Active LTS since 2026-10-28, latest v26.14.0 (2026-11-30), per nodejs.org/dist/index.json and the nodejs/Release schedule; npm 10.9.9 comes with Node 22; checked 2026-12-08"
+
+[tools.setup-node]
+publisher = "GitHub (actions organisation), MIT licence; github.com/actions/setup-node; first commit 2019-08-03, 123 authors, latest release v7.2.0 (commit of 2026-12-01); usage figures not confirmed (GitHub's API was not reachable from here); checked 2026-12-08"
+
+[tools.setup-uv]
+publisher = "Astral (astral-sh organisation; most commits by Kevin Stillhammer), MIT licence; github.com/astral-sh/setup-uv; first commit 2024-08-23, latest release v10.4.2 (commit of 2026-12-02); usage figures not confirmed (GitHub's API was not reachable from here); checked 2026-12-08"
+
+[answers.CQ-1]
+tool = "Prettier, ESLint with Next.js's own rules, and stylelint"
+command = "node_modules/.bin/prettier --check . && node_modules/.bin/eslint --max-warnings 0 --rule '{\"@typescript-eslint/naming-convention\": \"off\", \"complexity\": \"off\"}' . && node_modules/.bin/stylelint 'src/**/*.css'"
+workdir = "web"
+publisher = "Prettier: the Prettier team (most commits by fisker Cheung; 874 authors), MIT licence; github.com/prettier/prettier; first commit 2016-11-29, on npm since 2017-01-10, pinned 3.10.2 (2026-12-03, the latest), last commit 2026-12-08, about 793 million downloads last month;  ESLint: the ESLint team (OpenJS Foundation project), MIT licence; github.com/eslint/eslint; on npm since 2013-07-04, pinned 10.16.0 (2026-11-27, the latest) with @eslint/js 10.0.1, about 877 million downloads last month; typescript-eslint as in CQ-2. eslint-config-next: Vercel, who make Next.js, MIT licence; github.com/vercel/next.js; on npm since 2015-09-21, pinned 16.5.3 (2026-12-17, the latest), about 201 million downloads last month; it brings React's hooks rules and the jsx-a11y rules; its parts eslint-plugin-import, jsx-a11y and react do not list ESLint 10 yet, so npm prints a warning (it works, tried 2027-01-01). stylelint: the stylelint team (most commits by David Clark and Richard Hallows; 497 authors), MIT licence; github.com/stylelint/stylelint; first commit 2014-12-11, pinned 18.2.0 (2026-12-02, the latest), last commit 2026-12-02, about 60 million downloads last month; with stylelint-config-standard 41.1.0 (same team, 2026-11-20, about 34 million a month). Token rule plugins: stylelint-declaration-strict-value by Andreas Deuschlinger (AndyOGo; 479 of the commits under two spellings of his name; 8 authors), MIT, first commit 2016-12-07, pinned 1.13.0 (2026-11-11, the latest), about 4.6 million a month; stylelint-value-no-unknown-custom-properties by the csstools organisation (Romain Menke, Antonio Laguna, Jonathan Neal; 17 authors), CC0-1.0, first commit 2018-09-25, pinned 6.1.1 (2026-01-21), last commit 2026-11-29, about 1.4 million a month. All checked 2026-12-08; checked 2027-01-01"
+
+[answers.CQ-2]
+tool = "ESLint, typescript-eslint's naming-convention rule"
+command = "node --input-type=module -e \"import { ESLint } from 'eslint'; const eslint = new ESLint({ ruleFilter: ({ ruleId }) => ruleId === '@typescript-eslint/naming-convention' }); const results = await eslint.lintFiles(['.']); console.log((await eslint.loadFormatter('stylish')).format(results)); process.exitCode = ESLint.getErrorResults(results).length > 0 ? 1 : 0;\""
+workdir = "web"
+publisher = "typescript-eslint team (Brad Zacher, James Henry and Josh Goldberg made most commits; 875 authors), MIT licence; github.com/typescript-eslint/typescript-eslint; first commit 2019-01-13, the typescript-eslint package on npm since 2019-08-13, pinned 8.75.0 (2026-12-07, the latest), last commit 2026-12-08, about 500 million downloads last month; runs inside ESLint (see CQ-1); checked 2026-12-08"
+
+[answers.CQ-3]
+tool = "TypeScript compiler (tsc), strict mode, with Next.js's own page types"
+command = "node_modules/.bin/next typegen && node_modules/.bin/tsc -p ."
+workdir = "web"
+publisher = "Microsoft, Apache-2.0 licence; github.com/microsoft/TypeScript; on npm since 2012-10-01, pinned 6.0.3 (2026-04-16; 7.0.2 of 2026-07-08 is newer but typescript-eslint 8.75.0 supports below 6.1.0 only), about 1.8 billion downloads last month; next typegen comes with Next.js (Vercel); checked 2027-01-01"
+
+[answers.CQ-4]
+tool = "ESLint, complexity rule"
+command = "node --input-type=module -e \"import { ESLint } from 'eslint'; const eslint = new ESLint({ overrideConfig: { rules: { complexity: ['error', ${CQ-4}] } }, ruleFilter: ({ ruleId }) => ruleId === 'complexity' }); const results = await eslint.lintFiles(['.']); console.log((await eslint.loadFormatter('stylish')).format(results)); process.exitCode = ESLint.getErrorResults(results).length > 0 ? 1 : 0;\""
+workdir = "web"
+publisher = "The ESLint team (OpenJS Foundation project), MIT licence; github.com/eslint/eslint; on npm since 2013-07-04, pinned 10.16.0 (2026-11-27, the latest), about 877 million downloads last month; checked 2026-12-08"
+threshold = { value = 10, direction = "max", unit = "complexity per function" }
+
+[answers.CQ-6]
+tool = "dependency-cruiser"
+command = "node_modules/.bin/depcruise src"
+workdir = "web"
+publisher = "Sander Verweij (author and main maintainer, about 2,400 of the commits under two names; 67 authors), MIT licence; github.com/sverweij/dependency-cruiser; first commit 2016-11-17, on npm since 2016-11-20, pinned 18.9.0 (2026-11-22, the latest), last commit 2026-12-07, about 40.6 million downloads last month; checked 2026-12-08"
+
+[answers.CQ-8]
+tool = "dependency-cruiser, front-doors rules (depcruise-front-doors.json)"
+command = "node_modules/.bin/depcruise src --config depcruise-front-doors.json"
+workdir = "web"
+publisher = "Sander Verweij (author and main maintainer, about 2,400 of the commits under two names; 67 authors), MIT licence; github.com/sverweij/dependency-cruiser; first commit 2016-11-17, on npm since 2016-11-20, pinned 18.9.0 (2026-11-22, the latest), last commit 2026-12-07, about 40.6 million downloads last month; checked 2026-12-08"
+
+[answers.CQ-9]
+tool = "dependency-cruiser, outside-packages rules (depcruise-outside-packages.json)"
+command = "node_modules/.bin/depcruise src --config depcruise-outside-packages.json"
+workdir = "web"
+publisher = "Sander Verweij (author and main maintainer, about 2,400 of the commits under two names; 67 authors), MIT licence; github.com/sverweij/dependency-cruiser; first commit 2016-11-17, on npm since 2016-11-20, pinned 18.9.0 (2026-11-22, the latest), last commit 2026-12-07, about 40.6 million downloads last month; checked 2026-12-08"
+
+[answers.RE-2]
+tool = "Vitest with its v8 coverage, and Testing Library"
+command = "node_modules/.bin/vitest run --coverage --coverage.thresholds.lines=${RE-2}"
+workdir = "web"
+publisher = "The Vitest team (npm maintainers include Anthony Fu, Ari Perkkiö and Evan You), MIT licence; github.com/vitest-dev/vitest; vitest on npm since 2021-12-03 and @vitest/coverage-v8 since 2023-06-06, both pinned 5.1.2 (2026-11-25, the latest), about 793 million and 276 million downloads last month. Testing Library: the Testing Library team (Kent C. Dodds and others), MIT licence; github.com/testing-library; @testing-library/react 16.3.3 and @testing-library/dom 10.4.1, both on npm since 2019-05-30, about 456 and 561 million downloads last month. jsdom, the stand-in browser it runs in: the jsdom project, MIT; github.com/jsdom/jsdom; on npm since 2011-11-21, pinned 31.3.0, about 740 million. @vitejs/plugin-react: the Vite team, MIT; since 2021-09-20, pinned 6.4.0, about 666 million. This is the setup in the Next.js guide (nextjs.org/docs/app/guides/testing/vitest); checked 2027-01-01"
+threshold = { value = 80, direction = "min", unit = "% lines" }
+
+[answers.RE-3]
+tool = "Stryker, on the core"
+command = "node_modules/.bin/stryker run && node -e \"const report = JSON.parse(require('node:fs').readFileSync('reports/mutation/mutation.json', 'utf8')); const states = Object.values(report.files).flatMap((file) => file.mutants.map((mutant) => mutant.status)); const count = (...names) => states.filter((state) => names.includes(state)).length; const caught = count('Killed', 'Timeout'); const valid = caught + count('Survived', 'NoCoverage'); if (valid === 0) { console.log('RE-3 passes without a score: src/core has no code to change yet, so Stryker made no mutants'); } else { const score = (100 * caught) / valid; console.log('mutation score: ' + score.toFixed(0) + '% of ' + valid + ' mutants caught; pass mark ${RE-3}%'); process.exitCode = score < ${RE-3} ? 1 : 0; }\""
+workdir = "web"
+schedule = "weekly"
+publisher = "The Stryker Mutator team (most commits by Nico Jansen, 1,159 besides the bots; 165 authors), Apache-2.0 licence; github.com/stryker-mutator/stryker-js; first commit 2016-02-16, @stryker-mutator/core on npm since 2019-02-13, @stryker-mutator/core and vitest-runner pinned 10.1.1 (2026-10-23, the latest), last commit 2026-12-04, about 32 million and 22 million downloads last month; checked 2026-12-08"
+threshold = { value = 60, direction = "min", unit = "% mutants killed" }
+
+[answers.RE-4]
+tool = "Playwright"
+command = "out=$(mktemp -d \"${TMPDIR:-/tmp}/re-4.XXXXXX\") || exit 1; PLAYWRIGHT_JSON_OUTPUT_FILE=\"$out/results.json\" node_modules/.bin/playwright test --add-reporter json --grep-invert @a11y && ../scripts/py ../scripts/playbook_check.py test-results RE-4 \"$out/results.json\"; status=$?; rm -rf \"$out\"; exit $status"
+workdir = "web"
+publisher = "Microsoft, Apache-2.0 licence; github.com/microsoft/playwright; @playwright/test on npm since 2020-09-24, pinned 1.65.2 (2026-12-01, the latest), about 575 million downloads last month; checked 2026-12-08"
+
+[answers.RE-6]
+tool = "playbook_check.py swap-tests"
+command = "../scripts/py ../scripts/playbook_check.py swap-tests --adapters src/adapters --tests tests/swap --kind typescript"
+workdir = "web"
+publisher = "The engineering playbook's own checker, scripts/playbook_check.py, copied into every project; standard library only, no outside package; checked 2026-12-26"
+
+[answers.SE-2]
+tool = "semgrep, its default rules and the project's own safety rules (.semgrep/safety.yml)"
+command = "uvx semgrep@1.188.0 scan --config p/default --config .semgrep/safety.yml --error --metrics=off --quiet src"
+workdir = "web"
+publisher = "Semgrep Inc., LGPL-2.1 licence; github.com/semgrep/semgrep; on PyPI since 2020-05-06, latest release 1.188.0 (2026-12-02), about 24 million downloads last month (pypistats.org); the p/default rules come from Semgrep's registry at semgrep.dev; the rules in .semgrep/safety.yml are the playbook's own; checked 2027-01-01"
+
+[answers.SE-7]
+tool = "semgrep, settings rule (.semgrep/settings.yml)"
+command = "uvx semgrep@1.188.0 scan --config .semgrep/settings.yml --error --metrics=off --quiet src"
+workdir = "web"
+publisher = "Semgrep Inc., LGPL-2.1 licence; github.com/semgrep/semgrep; on PyPI since 2020-05-06, latest release 1.188.0 (2026-12-02), about 24 million downloads last month (pypistats.org); its two rules are the project's own .semgrep/settings.yml, so no rules are downloaded; checked 2026-12-08"
+
+[answers.SE-3]
+tool = "npm audit"
+command = "npm audit --omit=dev && npm audit --audit-level=high"
+workdir = "web"
+publisher = "npm, owned by GitHub (a Microsoft company), Artistic-2.0 licence; github.com/npm/cli; the audit command reads GitHub's advisory database; npm 10.9.9 comes with Node 22; checked 2026-12-08"
+
+[answers.AC-1]
+tool = "axe-core in Playwright, and a keyboard test"
+command = "out=$(mktemp -d \"${TMPDIR:-/tmp}/ac-1.XXXXXX\") || exit 1; PLAYWRIGHT_JSON_OUTPUT_FILE=\"$out/results.json\" node_modules/.bin/playwright test --add-reporter json --grep @a11y && ../scripts/py ../scripts/playbook_check.py test-results AC-1 \"$out/results.json\"; status=$?; rm -rf \"$out\"; exit $status"
+workdir = "web"
+publisher = "Deque Systems, MPL-2.0 licence; github.com/dequelabs/axe-core-npm; @axe-core/playwright on npm since 2021-06-02, pinned 4.14.1 (2026-11-24, the latest), about 113 million downloads last month; runs inside Playwright (see RE-4); checked 2026-12-08"
+
+[answers.PE-1]
+tool = "Lighthouse CI, with a page-speed budget"
+command = "node_modules/.bin/next build && CHROME_PATH=\"$(node -p \"require('@playwright/test').chromium.executablePath()\")\" node_modules/.bin/lhci collect && node_modules/.bin/lhci assert"
+workdir = "web"
+publisher = "Google Chrome team (GoogleChrome organisation; npm maintainers Paul Irish, Patrick Hulce, Connor Clark, Adam Raine), Apache-2.0 licence; github.com/GoogleChrome/lighthouse-ci; @lhci/cli on npm since 2019-09-09, pinned 0.16.1 (2026-11-11, the latest, which runs Lighthouse 13.6.0), about 11.8 million downloads last month; checked 2026-12-08"
+
+# The lines this profile adds to docs/libraries.md (EN-8), in plain words.
+[[library]]
+names = ["TypeScript", "JavaScript", "typescript"]
+does = "The language of the site, and of the tools' settings files"
+checked_by = "Prettier, ESLint, TypeScript's own check and Vitest"
+why = "To catch messy code, mixed-up values and a feature that stops working"
+max_size = "small"
+
+[[library]]
+names = ["TypeScript", "JavaScript", "typescript"]
+does = "The language of the site, and of the tools' settings files"
+checked_by = "Prettier, ESLint, TypeScript's own check, Vitest, semgrep, dependency-cruiser and Stryker"
+why = "To catch messy code, mixed-up values, broken features, unsafe code, parts that get tangled, and tests that notice nothing"
+min_size = "full"
+
+[[library]]
+names = ["next", "react", "react-dom"]
+does = "Draw the pages and answer visitors"
+checked_by = "Next.js's own ESLint rules, its page types, and Testing Library"
+why = "To catch slow pages, links that lead nowhere and parts of a page that stop working"
+max_size = "small"
+
+[[library]]
+names = ["next", "react", "react-dom"]
+does = "Draw the pages and answer visitors"
+checked_by = "Next.js's own ESLint rules, its page types, Testing Library, Playwright, Lighthouse and npm audit"
+why = "To catch broken or slow pages, and versions with a known security hole"
+min_size = "full"
+
+[[library]]
+names = ["CSS"]
+does = "How the pages look"
+checked_by = "stylelint"
+why = "To catch mistakes, and colours or spaces outside the design"
+
+[[library]]
+names = ["eslint", "@eslint/js", "typescript-eslint", "eslint-config-next", "prettier", "stylelint", "stylelint-config-standard", "stylelint-declaration-strict-value", "stylelint-value-no-unknown-custom-properties", "vitest", "@vitest/coverage-v8", "vite", "@vitejs/plugin-react", "jsdom", "@testing-library/react", "@testing-library/dom", "@types/node", "@types/react", "@types/react-dom"]
+does = "The tools that do the checking"
+checked_by = "Nothing more"
+why = "They run on your computer and on GitHub, never for the people who visit the site"
+max_size = "small"
+
+[[library]]
+names = ["eslint", "@eslint/js", "typescript-eslint", "eslint-config-next", "prettier", "stylelint", "stylelint-config-standard", "stylelint-declaration-strict-value", "stylelint-value-no-unknown-custom-properties", "vitest", "@vitest/coverage-v8", "vite", "@vitejs/plugin-react", "jsdom", "@testing-library/react", "@testing-library/dom", "@types/node", "@types/react", "@types/react-dom", "@playwright/test", "playwright-core", "@axe-core/playwright", "@lhci/cli", "dependency-cruiser", "@stryker-mutator/core", "@stryker-mutator/vitest-runner"]
+does = "The tools that do the checking"
+checked_by = "npm audit"
+why = "Other people wrote them, so they can have known security holes too"
+min_size = "full"

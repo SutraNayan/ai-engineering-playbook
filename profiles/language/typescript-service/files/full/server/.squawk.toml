@@ -1,0 +1,4 @@
+# Squawk looks for database changes that lock people out or lose data (SE-2).
+# Settings: https://squawkhq.com/docs/cli#files
+# Each file in migrations/ runs as one transaction: all of it happens, or none of it.
+assume_in_transaction = true

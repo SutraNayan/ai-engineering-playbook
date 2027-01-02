@@ -48,6 +48,7 @@ KIT_LINES = (
     "PASS EN-7 adapters",
     "PASS SE-6 workflows",
     "PASS RE-7 what-works",
+    "PASS EN-8 libraries",
     "SKIP CQ-7 commit-msg (no commits yet)",
     "PASS SE-1 gitleaks",
 )
@@ -173,7 +174,7 @@ def test_check_runs_all_steps_and_fails_if_any_fail(tmp_path: Path) -> None:
         assert kit in lines, kit
     assert len(lines) == 20 + len(KIT_LINES)
     assert "All checks passed" not in result.stdout
-    assert "14 passed, 9 failed, 3 skipped" in result.stdout
+    assert "15 passed, 9 failed, 3 skipped" in result.stdout
 
     clean = make_project(tmp_path / "clean")
     passed = run(clean, "check", environment(tmp_path / "clean"))
@@ -198,6 +199,17 @@ def test_check_report_lists_every_step(tmp_path: Path) -> None:
     assert "CQ-1-1.log" in logs
     assert len(logs) == len([line for line in printed if not line.startswith("SKIP")])
     assert ".check-report/" in (project / ".gitignore").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(("code", "explained"), [(1, False), (2, True), (7, True)])
+def test_check_says_when_semgrep_could_not_work(tmp_path: Path, code: int, explained: bool) -> None:
+    """semgrep gives 1 for a finding. When it can't work it gives another number, and no words."""
+    project = make_project(tmp_path)
+    line = f"SE-2\tsemgrep\tevery\t\tsemgrep() {{ return {code}; }}; semgrep\n"
+    (project / ".playbook" / "checks.tsv").write_text(line, encoding="utf-8")
+    result = run(project, "check", environment(tmp_path))
+    assert "FAIL SE-2 semgrep" in result.stdout
+    assert ("says nothing about your code" in result.stdout) is explained
 
 
 def test_check_names_features_with_no_tests_though_the_step_passed(tmp_path: Path) -> None:
@@ -758,6 +770,8 @@ def based_project(tmp_path: Path) -> Path:
     with map_file.open("a", encoding="utf-8") as handle:
         for folder in ("server", "web"):
             handle.write(f'\n[[folder]]\npath = "{folder}"\nholds = "the {folder} code"\n')
+    with (project / "docs" / "libraries.md").open("a", encoding="utf-8") as handle:
+        handle.write("| `JavaScript` | The pages | web-tests | To notice a break | 2027-01-02 |\n")
     for folder in ("server", "web"):
         (project / folder).mkdir()
         (project / folder / "keep.txt").write_text("x\n", encoding="utf-8")

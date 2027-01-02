@@ -13,7 +13,7 @@
         [--labels CSV] [--machine]
     python3 scripts/playbook_check.py test-results ID FILE [--collected FILE]
     python3 scripts/playbook_check.py swap-tests --adapters DIR --tests DIR
-        --kind python|typescript
+        --kind javascript|python|typescript
     python3 scripts/playbook_check.py [--root PATH] what-works
 
 Each command but `lane` exits 0 when clean. Otherwise it prints one line per problem,
@@ -64,6 +64,11 @@ each test a feature names must exist and hold at least one test, and each featur
 date the owner approved it. A feature may say `none yet` instead of naming a test: that
 passes, but every run says so.
 
+`libraries` only reads too. It finds the languages, frameworks and libraries the project uses
+(from its package files and how its files end) and checks that docs/libraries.md says what
+checks each one, and why. "No good tool" is an answer, with what is done instead; every run
+then names it. Code that is not the project's own can be left out with `borrowed` in the map.
+
 The script uses the standard library only, so it runs anywhere Python 3.11 or
 later does. This copy came from playbook PLAYBOOK_VERSION below; a later
 playbook release replaces it.
@@ -74,6 +79,7 @@ import difflib
 import fnmatch
 import json
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -87,7 +93,7 @@ from pathlib import Path
 from typing import NamedTuple, cast
 from xml.etree import ElementTree
 
-PLAYBOOK_VERSION = "1.4.0"
+PLAYBOOK_VERSION = "1.5.0"
 
 MAP_FILE = ".playbook/map.toml"
 ARCHITECTURE = "docs/03-architecture.md"
@@ -117,6 +123,190 @@ NO_TESTS_YET = "none yet"
 WHAT_WORKS_HEADER = ("Feature", "What must not change", "Tests that protect it", "Approved")
 WHAT_WORKS_ROW = f"| {' | '.join(WHAT_WORKS_HEADER)} |"
 BACKTICKED = re.compile(r"`([^`]+)`")
+LIBRARIES = "docs/libraries.md"
+LIBRARIES_HEADER = ("What we use", "What it does here", "What checks it", "Why", "Decided")
+LIBRARIES_ROW = f"| {' | '.join(LIBRARIES_HEADER)} |"
+# What a ready-made set of checks writes instead of a date: it was decided with the project.
+AT_THE_START = "at the start"
+# Words that stand where an answer should be. The first kind is no answer whatever follows it.
+PUT_OFF = re.compile(r"(todo|tbd|fixme|xxx)\b")
+NO_ANSWER = frozenset(
+    {
+        "no",
+        "none",
+        "to do",
+        "n.a",
+        "nbsp",
+        "nothing",
+        "later",
+        "unknown",
+        "n/a",
+        "na",
+        "pending",
+        "undecided",
+        "not sure",
+    }
+    | {"not decided", "not decided yet", "not yet", "no idea", "no good tool", "same", "see above"}
+)
+NO_GOOD_TOOL = re.compile(r"no good tool\b[\s:.,;–—-]*")
+DECIDE = 'decide it with the set-up-checks skill ("no good tool" is an answer too)'
+# The languages a project can be written in, by how its files end. Docker and GitHub Actions are
+# found by name, and a script without an ending by its first line.
+LANGUAGES = {
+    "Python": ".py .pyi .pyw",
+    "TypeScript": ".ts .tsx .mts .cts",
+    "JavaScript": ".js .jsx .mjs .cjs",
+    "HTML": ".html .htm .xhtml",
+    "CSS": ".css .scss .sass .less .styl .pcss",
+    "Vue": ".vue",
+    "Svelte": ".svelte",
+    "Astro": ".astro",
+    "MDX": ".mdx",
+    "Go": ".go",
+    "Rust": ".rs",
+    "Java": ".java",
+    "Kotlin": ".kt .kts",
+    "Groovy": ".groovy",
+    "Ruby": ".rb .rake .ru",
+    "PHP": ".php",
+    "C#": ".cs",
+    "F#": ".fs .fsx",
+    "Visual Basic": ".vb .vbs",
+    "Swift": ".swift",
+    "Objective-C": ".m .mm",
+    "Dart": ".dart",
+    "Elixir": ".ex .exs",
+    "Erlang": ".erl .hrl",
+    "Scala": ".scala .sc",
+    "Clojure": ".clj .cljs .cljc",
+    "Haskell": ".hs .lhs",
+    "OCaml": ".ml .mli",
+    "Julia": ".jl",
+    "Perl": ".pl .pm",
+    "C": ".c .h",
+    "C++": ".cc .cpp .cxx .hpp .hh",
+    "Zig": ".zig",
+    "Nim": ".nim",
+    "Solidity": ".sol",
+    "SQL": ".sql",
+    "Prisma": ".prisma",
+    "GraphQL": ".graphql .gql",
+    "Protocol Buffers": ".proto",
+    "Shell": ".sh .bash .zsh .fish .ksh",
+    "PowerShell": ".ps1 .psm1 .psd1",
+    "Batch": ".bat .cmd",
+    "R": ".r .rmd",
+    "Jupyter": ".ipynb",
+    "Lua": ".lua",
+    "Terraform": ".tf .tfvars .hcl",
+    "Nix": ".nix",
+    "AppleScript": ".applescript .scpt",
+    "Handlebars": ".hbs .handlebars .mustache",
+    "EJS": ".ejs",
+    "ERB": ".erb",
+    "Twig": ".twig",
+    "Jinja": ".j2 .jinja .jinja2",
+    "Mako": ".mako",
+    "Liquid": ".liquid",
+    "Nunjucks": ".njk",
+    "Pug": ".pug .jade",
+    "Razor": ".cshtml .razor",
+}
+LANGUAGE_OF = {end: name for name, ends in LANGUAGES.items() for end in ends.split()}
+# Files that are not code: documents, settings, pictures, sound, fonts, data and what tools
+# write. Any other ending that is not in LANGUAGES must be named, so nothing is used in silence.
+NOT_CODE = frozenset(
+    f".{end}"
+    for end in (
+        "md markdown txt text rst adoc pdf doc docx odt rtf xls xlsx ods ppt pptx odp key pages "
+        "numbers epub tex bib ics vcf eml cff license "
+        "json jsonc json5 jsonl ndjson geojson yaml yml toml ini cfg conf config properties env "
+        "example sample xml xsd xsl plist lock lockb sum mod work tmpl template in webmanifest "
+        "editorconfig props targets resx sln slnx strings xcstrings pbxproj xcscheme storyboard "
+        "xib entitlements xcconfig xcworkspacedata xcprivacy csproj fsproj vbproj gradle cabal "
+        "gemspec iml typed po pot mo "
+        "png jpg jpeg gif webp avif heic ico icns bmp tif tiff svg eps psd ai fig sketch cur "
+        "mp3 wav ogg m4a aac flac mp4 mov webm avi mkv srt vtt "
+        "woff woff2 ttf otf eot obj stl step glb gltf hdr lottie riv "
+        "csv tsv parquet db sqlite sqlite3 dat bin npy npz pkl pt onnx safetensors gguf h5 "
+        "zip gz tgz tar bz2 xz 7z jar war whl dmg apk ipa exe dll so dylib a o pyc class wasm "
+        "log bak orig rej patch diff snap map pem crt cer pub p12 keystore sig asc "
+        "puml mmd drawio excalidraw dot gitkeep keep "
+        "enc dev pro resolved stringsdict xctestplan xcfilelist dist stub neon arb meta asset "
+        "prefab unity code-workspace service pid golden stdout stderr old tmp p8 jks pickle "
+        "feather arrow opus m4v br zst patch lnk desktop url webloc"
+    ).split()
+)
+# Files without an ending, or with one that says little, that are known by their name.
+KNOWN_BY_NAME = {
+    **dict.fromkeys(("Makefile", "makefile", "GNUmakefile"), "Make"),
+    **dict.fromkeys(("CMakeLists.txt",), "CMake"),
+    **dict.fromkeys(("Rakefile", "Fastfile", "Vagrantfile", "Guardfile", "Capfile"), "Ruby"),
+    **dict.fromkeys(("justfile", "Justfile"), "Just"),
+    **dict.fromkeys(("BUILD", "BUILD.bazel", "WORKSPACE", "WORKSPACE.bazel"), "Bazel"),
+    "Jenkinsfile": "Groovy",
+}
+# Gradle writes these itself.
+WRITTEN_BY_TOOLS = frozenset({"gradlew", "gradlew.bat", "mvnw", "mvnw.cmd"})
+# The program in a script's first line, such as `#!/usr/bin/env python3`.
+FIRST_LINE = re.compile(r"#!\s*(?:\S*/env\s+(?:-S\s+)?)?(?:\S*/)?([A-Za-z]+)")
+STARTED_BY = {
+    **dict.fromkeys(("bash", "sh", "zsh", "dash", "ksh", "fish"), "Shell"),
+    **dict.fromkeys(("python", "uv", "pypy"), "Python"),
+    **dict.fromkeys(("node", "nodejs"), "JavaScript"),
+    **{"tsx": "TypeScript", "deno": "TypeScript", "bun": "TypeScript", "ruby": "Ruby"},
+    **{"perl": "Perl", "php": "PHP", "rscript": "R", "lua": "Lua", "pwsh": "PowerShell"},
+}
+# Package files this script cannot read. The list must name the file itself, which says that
+# somebody went through it.
+UNREAD_PACKAGES = re.compile(
+    r"pom\.xml|build\.gradle(\.kts)?|libs\.versions\.toml|build\.sbt|Package\.swift|Podfile"
+    r"|Cartfile|pubspec\.yaml|mix\.exs|rebar\.config|deno\.jsonc?|package\.(json5|yaml)|bower\.json"
+    r"|libman\.json|importmap\.rb|Pipfile|setup\.(py|cfg)|environment\.ya?ml|pixi\.toml"
+    r"|.+\.(cs|fs|vb)proj|Directory\.Packages\.props|packages\.config|paket\.dependencies"
+    r"|.+\.gemspec|conanfile\.(txt|py)|vcpkg\.json|.+\.cabal|stack\.yaml|dune-project|.+\.opam"
+    r"|Project\.toml|DESCRIPTION|renv\.lock|build\.zig\.zon|.+\.(rockspec|nimble)|shard\.yml"
+    r"|deps\.edn|project\.clj|elm\.json|cpanfile|MODULE\.bazel|flake\.nix|Brewfile"
+)
+# A lock file whose own package file is not next to it is the only list there is.
+LOCKED: dict[str, tuple[str, ...]] = {
+    "package-lock.json": ("package.json",),
+    "yarn.lock": ("package.json",),
+    "pnpm-lock.yaml": ("package.json",),
+    "bun.lock": ("package.json",),
+    "bun.lockb": ("package.json",),
+    "poetry.lock": ("pyproject.toml",),
+    "uv.lock": ("pyproject.toml",),
+    "Pipfile.lock": ("Pipfile",),
+    "go.sum": ("go.mod", "go.work"),
+    "Cargo.lock": ("Cargo.toml",),
+    "composer.lock": ("composer.json",),
+    "Gemfile.lock": ("Gemfile",),
+}
+REQUIREMENTS = re.compile(r"(.*/)?((.+[-_.])?requirements([-_.].+)?|requirements/.+)\.(txt|in)")
+# Code loaded from a web address, in a page or a script. From these addresses the package's name
+# can be told; from any other, the address itself is the name.
+LOADED = re.compile(
+    r"<script\b[^>]*?\ssrc\s*=\s*[\"'{`]*(?:https?:)?//([^\"'`}\s>]+)"
+    r"|<link\b(?=[^>]*stylesheet)[^>]*?\shref\s*=\s*[\"'{`]*(?:https?:)?//([^\"'`}\s>]+)"
+    r"|(?:\bfrom|\bimport|\bimport\s*\(|\bimportScripts\s*\()\s*[\"']https?://([^\"'\s]+)"
+    r"|@import\s+(?:url\(\s*)?[\"']?(?:https?:)?//([^\"'\s)]+)",
+    re.IGNORECASE,
+)
+PACKAGE_ADDRESS = re.compile(
+    r"(?:cdn\.jsdelivr\.net/npm|unpkg\.com|esm\.sh|esm\.run|cdn\.skypack\.dev"
+    r"|cdnjs\.cloudflare\.com/ajax/libs|code\.jquery\.com|ga\.jspm\.io/npm:?)/?"
+    r"(?:v\d+/)?((?:@[\w.-]+/)?[A-Za-z][\w.-]*?)(?=@|/|-\d|\.min|\.js|\?|$)"
+)
+PAGE_LANGUAGES = frozenset(
+    "HTML CSS JavaScript TypeScript Vue Svelte Astro MDX EJS ERB Twig Jinja Liquid Nunjucks "
+    "Handlebars Razor PHP".split()
+)
+COPIED_LIBRARY = re.compile(r".+\.min\.(js|mjs|css)")
+SCRIPT_PACKAGES = re.compile(r"^# /// script\s*\n((?:#.*\n)*?)# ///\s*$", re.MULTILINE)
+GITHUB_WORKFLOW = re.compile(r"\.github/(workflows/[^/]+|actions/.+/action)\.ya?ml")
+BIGGEST_READ = 2_000_000
+NOT_INSTALLED_HERE = ("workspace:", "file:", "link:", "portal:")
 # What may stand between two test paths; anything else could be a path that lost its backticks.
 BETWEEN_TESTS = re.compile(r"<br\s*/?>|\band\b|[,\s]")
 APPROVAL_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
@@ -146,14 +336,33 @@ COMMIT_TRAILER = re.compile(r"Built-with: (claude|codex|gemini|antigravity|human
 USES_LINE = re.compile(r"^\s*(?:-\s*)?uses:\s*(?P<ref>\S+)(?P<rest>.*)$")
 PINNED = re.compile(r".+@[0-9a-f]{40}")
 SKIPPED_IN_CODE_ROOTS = {"__pycache__"}
+# Where tools put what they install or build: none of it is the project's own.
+INSTALLED_FOLDERS = frozenset(
+    {"node_modules", "__pycache__", "venv", "dist", "build", "target", "vendor"}
+)
+# The kit's own scripts: the playbook checks those.
+KIT_SCRIPTS = frozenset(
+    f"scripts/{name}"
+    for name in (
+        "check",
+        "cloud-start",
+        "doctor",
+        "merge",
+        "playbook_check.py",
+        "push-check",
+        "py",
+        "setup",
+    )
+)
 # Per kind of project: the stand-in's file name and the swap test's path under --tests.
 SWAP_KINDS: dict[str, tuple[str, str]] = {
+    "javascript": ("fake.js", "{name}.test.js"),
     "python": ("fake.py", "test_{name}.py"),
     "typescript": ("fake.ts", "{name}.test.ts"),
 }
 SWAP_EXEMPT = frozenset({"settings"})
 # Files that may sit directly in the adapters folder.
-SWAP_LOOSE_FILES = frozenset({"__init__.py", "index.ts", "README.md"})
+SWAP_LOOSE_FILES = frozenset({"__init__.py", "index.js", "index.ts", "README.md"})
 # The risky areas the owner fills in at project start. `guard-rails` and `new-package` are
 # also careful, but the checker detects those itself in every project.
 CAREFUL_KEYS: tuple[str, ...] = (
@@ -594,16 +803,16 @@ def table_end(lines: Sequence[str], start: int) -> int | None:
     return end
 
 
-def approved_features(text: str) -> list[Approved]:
-    """The rows of the what-works table in `text`; an empty table is an empty list.
+def table_rows(text: str, wanted: Sequence[str]) -> list[tuple[int, str]]:
+    """The rows of the one table in `text` with the header `wanted`, each with its line number.
 
     ValueError in plain words for anything it cannot read, so that no line of the list is ever
-    ignored: no such table or two of them, a row that is not in shape, or a row that is not in
-    any table, such as one an empty line cuts off. Other tables are left alone.
+    ignored: no such table or two of them, or a row that is not in any table, such as one an
+    empty line cuts off. Other tables are left alone.
     """
     lines = text.splitlines()
-    header = list(WHAT_WORKS_HEADER)
-    rows: list[Approved] | None = None
+    header = list(wanted)
+    rows: list[tuple[int, str]] | None = None
     number = 0
     while number < len(lines):
         cells = table_cells(lines[number])
@@ -613,7 +822,7 @@ def approved_features(text: str) -> list[Approved]:
                 raise ValueError(f"line {number + 1} starts a second list, so keep only one")
             if end is None:
                 raise ValueError(f"line {number + 2} is not the row of dashes a table needs")
-            rows = [approved_row(n + 1, lines[n]) for n in range(number + 2, end)]
+            rows = [(n + 1, lines[n]) for n in range(number + 2, end)]
         elif end is not None:
             for n in range(number + 2, end):
                 if table_cells(lines[n]) == header:
@@ -625,8 +834,16 @@ def approved_features(text: str) -> list[Approved]:
             )
         number = end or number + 1
     if rows is None:
-        raise ValueError(f"it has no table with the header {WHAT_WORKS_ROW}")
+        raise ValueError(f"it has no table with the header | {' | '.join(wanted)} |")
     return rows
+
+
+def approved_features(text: str) -> list[Approved]:
+    """The rows of the what-works table in `text`; an empty table is an empty list.
+
+    ValueError in plain words when the list or one of its rows cannot be read.
+    """
+    return [approved_row(number, line) for number, line in table_rows(text, WHAT_WORKS_HEADER)]
 
 
 def holds_test(file: Path) -> bool:
@@ -733,6 +950,461 @@ def run_what_works(root: Path) -> int:
     else:
         print("RE-7: no approved features yet")
     return 0
+
+
+@dataclass(frozen=True)
+class Decided:
+    """One line of the libraries list: what it names, what checks it, and when it was decided."""
+
+    names: tuple[str, ...]
+    checked_by: str
+    decided: str
+
+
+def same_name(name: str) -> str:
+    """A name as it is compared: package registries take `Foo_Bar` and `foo-bar` for the same."""
+    return re.sub(r"[-_.]+", "-", name.strip()).lower()
+
+
+def plain_words(cell: str) -> str:
+    """A cell as it reads: without bold, code marks or line breaks, in small letters."""
+    return re.sub(r"<br\s*/?>|&nbsp;|[*_`~]", " ", cell).strip().lower()
+
+
+def is_answer(cell: str) -> bool:
+    """Whether a cell says something. `No good tool` needs what is done instead, in words."""
+    words = plain_words(cell)
+    gap = NO_GOOD_TOOL.match(words)
+    if gap is not None:
+        words = words[gap.end() :]
+        if len(words.split()) < 3:
+            return False
+    bare = words.strip(" .:;,!?-–—")
+    return len(bare) > 1 and bare not in NO_ANSWER and PUT_OFF.match(bare) is None
+
+
+def decided_row(number: int, line: str) -> Decided:
+    """One row of the libraries list; ValueError in plain words when an answer is missing."""
+    cells = table_cells(line)
+    if len(cells) != len(LIBRARIES_HEADER):
+        raise ValueError(f"line {number} has {plural(len(cells), 'cell')}, not 5")
+    names = tuple(name.strip() for name in BACKTICKED.findall(cells[0]))
+    if not names:
+        raise ValueError(f"line {number} names nothing in backticks, like `react`")
+    for title, cell in zip(LIBRARIES_HEADER[1:4], cells[1:4], strict=True):
+        if not is_answer(cell):
+            more = ": say what you do instead" if NO_GOOD_TOOL.match(plain_words(cell)) else ""
+            raise ValueError(f'line {number} ({names[0]}) has no answer under "{title}"{more}')
+    if not has_date(cells[4]) and cells[4].lower() != AT_THE_START:
+        raise ValueError(f"line {number} ({names[0]}) has no date, like 2027-01-31")
+    return Decided(names, cells[2], cells[4].lower())
+
+
+def npm_names(text: str) -> set[str]:
+    data: object = json.loads(text)
+    if not isinstance(data, dict):
+        raise ValueError("it is not a list of settings")
+    found: set[str] = set()
+    for group in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
+        for name, version in as_table(as_table(data).get(group)).items():
+            if not str(version).startswith(NOT_INSTALLED_HERE):
+                found.add(name)
+    return found
+
+
+def as_table(value: object) -> dict[str, object]:
+    """A TOML or JSON table, or an empty one when it is anything else."""
+    return {str(key): item for key, item in value.items()} if isinstance(value, dict) else {}
+
+
+def python_name(line: str) -> str | None:
+    """The package a requirement names: `Foo[x]>=1; python_version > "3"` is Foo."""
+    found = re.match(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?", line.strip())
+    return found[0] if found else None
+
+
+def requirement_names(lines: object) -> set[str]:
+    texts = [line for line in lines if isinstance(line, str)] if isinstance(lines, list) else []
+    return {name for name in map(python_name, texts) if name is not None}
+
+
+def pyproject_names(text: str) -> set[str]:
+    data: dict[str, object] = tomllib.loads(text)
+    project, tool = as_table(data.get("project")), as_table(data.get("tool"))
+    found = requirement_names(project.get("dependencies"))
+    groups = [project.get("optional-dependencies"), data.get("dependency-groups")]
+    for group in groups:
+        for lines in as_table(group).values():
+            found |= requirement_names(lines)
+    poetry = as_table(tool.get("poetry"))
+    tables = [poetry, *map(as_table, as_table(poetry.get("group")).values())]
+    for table in tables:
+        for key in ("dependencies", "dev-dependencies"):
+            packages = as_table(table.get(key)).items()
+            found |= {n for n, v in packages if "path" not in as_table(v)} - {"python"}
+    uv = as_table(tool.get("uv"))
+    found |= requirement_names(uv.get("dev-dependencies"))
+    for lines in as_table(as_table(tool.get("pdm")).get("dev-dependencies")).values():
+        found |= requirement_names(lines)
+    for env in as_table(as_table(tool.get("hatch")).get("envs")).values():
+        for key in ("dependencies", "extra-dependencies"):
+            found |= requirement_names(as_table(env).get(key))
+    pixi = as_table(tool.get("pixi"))
+    found |= (
+        set(as_table(pixi.get("dependencies"))) | set(as_table(pixi.get("pypi-dependencies")))
+    ) - {"python"}
+    own = as_table(uv.get("sources"))
+    local = {n for n, where in own.items() if as_table(where).keys() & {"path", "workspace"}}
+    return {name for name in found if same_name(name) not in set(map(same_name, local))}
+
+
+def requirements_names(text: str) -> set[str]:
+    """The packages of a requirements file. One that comes from an address is named by its `egg`,
+    or else by the last part of the address."""
+    found: set[str] = set()
+    for raw in text.splitlines():
+        line = re.sub(r"(^|\s)#.*$", "", raw).strip()
+        line = re.sub(r"^(-e|--editable)[\s=]+", "", line)
+        if not line or line[0] in "-./":
+            continue
+        address = re.match(r"(?:[a-z]+\+)?[a-z]+://\S+", line)
+        if address is None:
+            found |= requirement_names([line])
+            continue
+        egg = re.search(r"[#&]egg=([A-Za-z0-9._-]+)", line)
+        last = re.split(r"[@#?]", address[0].split("://", 1)[1].split("/", 1)[-1])[0]
+        name = last.rstrip("/").rsplit("/", 1)[-1].removesuffix(".git")
+        found.add(egg[1] if egg else re.split(r"-\d|\.(?:zip|tar|whl)", name)[0])
+    return found
+
+
+def included_files(path: str, text: str) -> set[str]:
+    """Other files a Python package file takes its packages from, as paths from the root."""
+    names = re.findall(r"^\s*(?:-r|--requirement)[\s=]+(\S+)", text, re.MULTILINE)
+    if path.endswith("pyproject.toml"):
+        setuptools = as_table(as_table(tomllib.loads(text).get("tool")).get("setuptools"))
+        dynamic = as_table(setuptools.get("dynamic"))
+        tables = [dynamic.get("dependencies")]
+        tables += as_table(dynamic.get("optional-dependencies")).values()
+        for table in tables:
+            files = as_table(table).get("file")
+            names += [files] if isinstance(files, str) else string_list({"file": files}, "file")
+    folder = posixpath.dirname(path)
+    return {posixpath.normpath(posixpath.join(folder, name)) for name in names}
+
+
+def go_names(text: str) -> set[str]:
+    found: set[str] = set()
+    inside = False
+    for raw in text.splitlines():
+        line, _, comment = (part.strip() for part in raw.partition("//"))
+        words = line.replace("(", " ( ").split()
+        if words[:2] == ["require", "("]:
+            inside, words = True, words[2:]
+        elif words[:1] == ["require"]:
+            words = words[1:]
+        elif not inside:
+            continue
+        if words[:1] == [")"]:
+            inside = False
+        elif words and comment != "indirect":
+            found.add(words[0].strip('"'))
+    return found
+
+
+def cargo_names(text: str) -> set[str]:
+    data: dict[str, object] = tomllib.loads(text)
+    tables = [data, as_table(data.get("workspace"))]
+    tables += [as_table(target) for target in as_table(data.get("target")).values()]
+    found: set[str] = set()
+    for table in tables:
+        for key in ("dependencies", "dev-dependencies", "build-dependencies"):
+            for name, value in as_table(table.get(key)).items():
+                if "path" not in as_table(value):
+                    found.add(name)
+    return found
+
+
+def composer_names(text: str) -> set[str]:
+    data = as_table(json.loads(text))
+    names = {name for key in ("require", "require-dev") for name in as_table(data.get(key))}
+    return {name for name in names if "/" in name}  # The others are PHP itself and its parts.
+
+
+def gem_names(text: str) -> set[str]:
+    return set(re.findall(r"^\s*gem\s*\(?\s*[\"']([^\"']+)[\"']", text, re.MULTILINE))
+
+
+PACKAGE_READERS: dict[str, Callable[[str], set[str]]] = {
+    "package.json": npm_names,
+    "pyproject.toml": pyproject_names,
+    "go.mod": go_names,
+    "Cargo.toml": cargo_names,
+    "composer.json": composer_names,
+    "Gemfile": gem_names,
+    "gems.rb": gem_names,
+}
+
+
+def package_reader(path: str) -> Callable[[str], set[str]] | None:
+    if REQUIREMENTS.fullmatch(path) and not path.startswith("docs/"):
+        return requirements_names
+    return PACKAGE_READERS.get(path.rsplit("/", 1)[-1])
+
+
+def loaded_names(text: str) -> set[str]:
+    """What a page or script loads from a web address: the package's name, or the address."""
+    found: set[str] = set()
+    text = re.sub(r"/\*.*?\*/|(?:^|(?<=\s))//[^\n]*", "", text, flags=re.DOTALL)
+    for groups in LOADED.findall(re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)):
+        address = next(part for part in groups if part)
+        package = PACKAGE_ADDRESS.match(address)
+        found.add(package[1] if package else address.split("/", 1)[0].split("?", 1)[0])
+    return found
+
+
+def script_names(text: str) -> set[str]:
+    """The packages a single Python script lists in its own first lines (`# /// script`)."""
+    block = SCRIPT_PACKAGES.search(text)
+    if block is None:
+        return set()
+    lines = [line.removeprefix("#").removeprefix(" ") for line in block[1].splitlines()]
+    return requirement_names(tomllib.loads("\n".join(lines)).get("dependencies"))
+
+
+def project_files(root: Path) -> list[str]:
+    """The project's own files: what git knows or would add, or every file when git can't say."""
+    try:
+        listed = git(root, "ls-files", "-co", "--exclude-standard", "-z")
+    except LaneUnknownError:
+        listed = None
+    if (root / ".git").exists() and listed is not None and listed.returncode == 0:
+        names = {os.fsdecode(name) for name in listed.stdout.split(b"\0") if name}
+        return sorted(name for name in names if (root / name).is_file())
+    found: list[str] = []
+    for folder, folders, files in os.walk(root):
+        folders[:] = [
+            f
+            for f in folders
+            if f == ".github" or (f not in INSTALLED_FOLDERS and not f.startswith("."))
+        ]
+        found += [(Path(folder) / file).relative_to(root).as_posix() for file in files]
+    return sorted(found)
+
+
+def language_of(path: str, first_line: str = "") -> str | None:
+    """The language of a file; its ending when this script does not know it; None when the file
+    is not code. A file without an ending is known by its first line."""
+    name = path.rsplit("/", 1)[-1]
+    if re.fullmatch(
+        r"(.+\.)?([Dd]ocker|[Cc]ontainer)file(\..+)?|(docker-)?compose(\..+)?\.ya?ml", name
+    ):
+        return "Docker"
+    if name in KNOWN_BY_NAME:
+        return KNOWN_BY_NAME[name]
+    if name.endswith((".mk", ".cmake")):
+        return "Make" if name.endswith(".mk") else "CMake"
+    end = os.path.splitext(name)[1].lower()
+    started = FIRST_LINE.match(first_line)
+    if end in ("", ".") or end[1:].isdigit():
+        return STARTED_BY.get(started[1].lower(), started[1]) if started else None
+    return LANGUAGE_OF.get(end) or (None if end in NOT_CODE else end)
+
+
+@dataclass
+class InUse:
+    """What a project uses: each name with the files it was found in, and what could not be read."""
+
+    found: dict[str, list[str]]
+    unread: list[str]
+    problems: list[str]
+
+
+def read_file(root: Path, path: str) -> str:
+    """A text file, with or without the mark some Windows tools put first."""
+    return (root / path).read_text(encoding="utf-8-sig")
+
+
+def own_packages(root: Path, paths: Sequence[str]) -> set[str]:
+    """The names of the project's own npm packages: one may use another."""
+    found: set[str] = set()
+    for path in paths:
+        if path.rsplit("/", 1)[-1] == "package.json":
+            try:
+                name = as_table(json.loads(read_file(root, path))).get("name")
+            except (OSError, ValueError, RecursionError):
+                continue  # in_use() reports it.
+            if isinstance(name, str):
+                found.add(name)
+    return found
+
+
+def names_in(root: Path, path: str, used: InUse) -> set[str]:
+    """The libraries one file names, and its language."""
+    name = path.rsplit("/", 1)[-1]
+    reader = package_reader(path)
+    if reader is not None:
+        return reader(read_file(root, path))
+    folder = (root / path).parent
+    alone = name in LOCKED and not any((folder / own).is_file() for own in LOCKED[name])
+    if alone or UNREAD_PACKAGES.fullmatch(name):
+        used.unread.append(path)
+        return {name}
+    found: set[str] = {name} if COPIED_LIBRARY.fullmatch(name) else set()
+    text = ""
+    if os.path.splitext(name)[1].lower() not in NOT_CODE:
+        # Enough of a big file, and as much as can be read of one in another alphabet.
+        with (root / path).open(encoding="utf-8-sig", errors="replace") as file:
+            text = file.read(BIGGEST_READ)
+    language = language_of(path, text.partition("\n")[0])
+    if language is not None:
+        found.add(language)
+    if language in PAGE_LANGUAGES and name not in found:
+        found |= loaded_names(text)
+    if language == "Python":
+        found |= script_names(text)
+    return found
+
+
+def in_use(root: Path) -> InUse:
+    """Go through the project's own files: the kit's, hidden and borrowed ones aside."""
+    data, _ = load_map(root)
+    borrowed = string_list(data or {}, "borrowed")
+    used = InUse({}, [], [])
+    paths = [
+        path
+        for path in project_files(root)
+        if path not in KIT_SCRIPTS
+        and path.rsplit("/", 1)[-1] not in WRITTEN_BY_TOOLS
+        and not any(matches(path, pattern) for pattern in borrowed)
+    ]
+    if any(GITHUB_WORKFLOW.fullmatch(path) for path in paths):
+        where = [path for path in paths if GITHUB_WORKFLOW.fullmatch(path)]
+        used.found["GitHub Actions"] = where
+    own = own_packages(root, paths)
+    todo = [path for path in paths if not any(part[0] == "." for part in path.split("/"))]
+    seen = {path for path in todo if package_reader(path) is not None}
+    for path in todo:
+        try:
+            names = names_in(root, path, used)
+            if REQUIREMENTS.fullmatch(path) or path.endswith("pyproject.toml"):
+                more = included_files(path, read_file(root, path))
+                while more:  # One of these can take packages from yet another file.
+                    other = more.pop()
+                    if other in seen or other.startswith("../") or not (root / other).is_file():
+                        continue
+                    seen.add(other)
+                    text = read_file(root, other)
+                    more |= included_files(other, text)
+                    for name in requirements_names(text):
+                        used.found.setdefault(name, []).append(other)
+        except (OSError, ValueError, RecursionError) as error:
+            fix = "fix the file, or leave it out with `borrowed` in .playbook/map.toml if it is not"
+            used.problems.append(
+                problem(path, f"cannot be read: {error}", f"{fix} your project's own")
+            )
+            continue
+        for name in names - (own if path.endswith("package.json") else set()):
+            used.found.setdefault(name, []).append(path)
+    return used
+
+
+def and_list(names: Sequence[str]) -> str:
+    """Names in backticks, as a person would write them: `a`, `b` and `c`."""
+    quoted = [f"`{name}`" for name in names]
+    return quoted[0] if len(quoted) == 1 else f"{', '.join(quoted[:-1])} and {quoted[-1]}"
+
+
+def undecided(used: InUse, rows: Sequence[Decided]) -> list[str]:
+    """One problem for each file that uses something the list does not name."""
+    known = {same_name(name) for row in rows for name in row.names}
+    by_file: dict[str, list[str]] = {}
+    for name in sorted(used.found, key=str.lower):
+        if same_name(name) not in known:
+            by_file.setdefault(used.found[name][0], []).append(name)
+    lines: list[str] = []
+    for path, names in sorted(by_file.items()):
+        if path in used.unread:
+            what = f"is a list of packages this check can't read, and {LIBRARIES} doesn't name it"
+            fix = f"add a line for each library in it, and one for `{names[0]}` itself: {DECIDE}"
+            lines.append(problem(path, what, fix))
+        elif names[0].startswith("."):
+            what = f"ends in `{names[0]}`, which this check doesn't know"
+            lines.append(problem(path, what, f"say what it is: {DECIDE}"))
+        else:
+            it = "it" if len(names) == 1 else "them"
+            what = f"uses {and_list(names)}, and nobody has decided what checks {it}"
+            lines.append(problem(path, what, DECIDE))
+    return lines
+
+
+def check_libraries(root: Path) -> tuple[list[str], list[str]]:
+    """The problems with the libraries list, then what a person should know when it has none."""
+    text = read_text(root / LIBRARIES)
+    if text is None:
+        what = "is missing, so nobody can see what checks the languages and libraries in use"
+        used = in_use(root)
+        missing = problem(LIBRARIES, what, f"copy the one playbook init writes, then {DECIDE}")
+        return [missing, *used.problems, *undecided(used, [])], []
+    try:
+        rows = [decided_row(n, line) for n, line in table_rows(text, LIBRARIES_HEADER)]
+    except ValueError as error:
+        fix = f"write each one as {LIBRARIES_ROW}"
+        return [problem(LIBRARIES, f"cannot be read: {error}", fix)], []
+    used = in_use(root)
+    problems = used.problems + undecided(used, rows)
+    if problems:
+        return problems, []
+    here = {same_name(name) for name in used.found}
+    notes: list[str] = []
+    gaps = [
+        name
+        for row in rows
+        if NO_GOOD_TOOL.match(plain_words(row.checked_by))
+        for name in row.names
+    ]
+    if gaps:
+        notes.append(f"no good tool for {and_list(gaps)}: {LIBRARIES} says what is done instead")
+    # A ready-made set names what its setup will install, so its lines can be ahead of the files.
+    dated = [row for row in rows if row.decided != AT_THE_START]
+    gone = [name for row in dated for name in row.names if same_name(name) not in here]
+    if gone and not used.unread:
+        notes.append(
+            f"{and_list(gone)} {'is' if len(gone) == 1 else 'are'} in {LIBRARIES} but not in the "
+            "files. A service, such as payments or email, stays on the list. A library you took "
+            "out can go"
+        )
+    return [], notes or [
+        f"every language and library has its checks decided ({len(here)})"
+        if here
+        else "no languages or libraries yet"
+    ]
+
+
+def undecided_names(root: Path) -> list[str]:
+    """Each name the list does not have, a tab, and the first file that uses it."""
+    text = read_text(root / LIBRARIES)
+    rows = [] if text is None else table_rows(text, LIBRARIES_HEADER)
+    known = {same_name(n) for _, line in rows for n in BACKTICKED.findall(table_cells(line)[0])}
+    found = in_use(root).found
+    names = [name for name in sorted(found, key=str.lower) if same_name(name) not in known]
+    return [f"{name}\t{found[name][0]}" for name in names]
+
+
+def run_libraries(root: Path, undecided_only: bool = False) -> int:
+    """`libraries`: print each problem and exit 1, or say how the list stands and exit 0.
+    `--undecided` prints only the names nobody has decided on, for `playbook suggest`."""
+    if undecided_only:
+        try:
+            names = undecided_names(root)
+        except ValueError as error:
+            print(problem(LIBRARIES, f"cannot be read: {error}", f"write each as {LIBRARIES_ROW}"))
+            return 1
+        print("".join(f"{name}\n" for name in names), end="")
+        return 0
+    problems, notes = check_libraries(root)
+    print("\n".join(problems or [f"EN-8: {note}" for note in notes]))
+    return 1 if problems else 0
 
 
 def message_lines(text: str) -> list[str]:
@@ -2095,6 +2767,12 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser(
         "what-works", parents=[common], help="Every approved feature's tests exist."
     )
+    used = commands.add_parser(
+        "libraries", parents=[common], help="Every language and library has its checks decided."
+    )
+    used.add_argument(
+        "--undecided", action="store_true", help="Print only the names without a decision."
+    )
     lane = commands.add_parser("lane", parents=[common], help="Say which lane a change takes.")
     lane.add_argument("--base", required=True, help="The branch it merges into (origin/main).")
     lane.add_argument("--head", default="HEAD", help="The change's last commit (default HEAD).")
@@ -2128,6 +2806,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return run_swap_tests(args.adapters, args.tests, args.kind)
     if args.command == "what-works":
         return run_what_works(root)
+    if args.command == "libraries":
+        return run_libraries(root, args.undecided)
     commands: dict[str, Callable[[], list[str]]] = {
         "structure": lambda: check_structure(root),
         "adapters": lambda: check_adapters(root),

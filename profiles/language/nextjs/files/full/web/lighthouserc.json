@@ -1,0 +1,11 @@
+{
+  "ci": {
+    "collect": {
+      "startServerCommand": "node_modules/.bin/next start --port 4174",
+      "startServerReadyPattern": "Ready",
+      "url": ["http://localhost:4174/"],
+      "settings": { "chromeFlags": "--no-sandbox" }
+    },
+    "assert": { "budgetsFile": "budget.json" }
+  }
+}

@@ -55,19 +55,22 @@ def test_start_command_by_hand_names_real_profiles() -> None:
 
 
 def test_readme_names_the_tools_the_profiles_use() -> None:
-    """Its table of checks promises tools by name, so each must be in that profile."""
+    """Its table of ready-made sets promises tools by name, so each must be in the summary it
+    links to, and every set must be there."""
     text = (ROOT / "README.md").read_text(encoding="utf-8")
-    table = text.partition("## Which checks, and why\n")[2].partition("\n## ")[0]
-    rows = [line.strip("| ").split(" | ") for line in table.splitlines() if line.startswith("|")]
+    table = text.partition("### Ready-made sets\n")[2].partition("\n### ")[0]
+    rows = [line.strip("| ").split(" | ") for line in table.splitlines() if line.startswith("| [")]
     common = (ROOT / "profiles" / "base" / "common" / "README.md").read_text(encoding="utf-8")
-    python = common + (ROOT / "profiles/language/python-service/README.md").read_text("utf-8")
-    web = common + (ROOT / "profiles/language/typescript-web/README.md").read_text("utf-8")
-    web += (ROOT / "profiles/product/web-app/README.md").read_text("utf-8")
-    assert len(rows) == 13
-    for *_, for_python, for_web in rows[2:]:
-        for tools, profile in ((for_python, python), (for_web, web)):
-            for tool in tools.split(", "):
-                assert tool == "–" or tool in profile, tool
+    linked = set[str]()
+    for name, *cells in rows:
+        pages = re.findall(r"\]\((profiles/[^)]+)\)", name)
+        linked |= set(pages)
+        summary = common + "".join((ROOT / page).read_text(encoding="utf-8") for page in pages)
+        assert len(cells) == 4, name
+        for tool in (tool for cell in cells for tool in cell.split(", ")):
+            assert tool == "–" or tool in summary, (name, tool)
+    there = {p.relative_to(ROOT).as_posix() for p in (ROOT / "profiles").glob("*/*/README.md")}
+    assert linked == there - {"profiles/base/common/README.md"}
 
 
 def test_readme_cannot_go_out_of_date() -> None:
@@ -570,7 +573,7 @@ def test_install_commands_lock_nothing() -> None:
 def test_the_shared_install_copies_skills_that_exist() -> None:
     guide = (ROOT / "docs" / "setup" / "ai-tools.md").read_text(encoding="utf-8")
     copied = re.findall(r'"\$tmp/skills/([a-z-]+)"', guide)
-    assert copied == ["start-a-project", "audit-a-project"]
+    assert copied == ["start-a-project", "audit-a-project", "set-up-checks"]
     for name in copied:
         assert (ROOT / "skills" / name / "SKILL.md").is_file()
 

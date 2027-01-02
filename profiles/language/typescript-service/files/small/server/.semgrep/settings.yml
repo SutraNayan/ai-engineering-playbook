@@ -1,0 +1,19 @@
+# Settings are read in one place (SE-7): only src/settings.ts
+# reads environment variables. Every other module takes plain values from the Settings
+# object that loadSettings returns.
+#
+# A read that renames on the way, such as const { env: e } = process, is not caught.
+# The exclude starts with **/ because semgrep anchors a glob with a slash in the middle at the
+# git repo's root.
+rules:
+  - id: settings-read-in-one-place
+    languages: [javascript, typescript]
+    severity: HIGH
+    message: >-
+      SE-7: this code reads an environment variable outside settings.ts →
+      read it in src/settings.ts (loadSettings) and pass the value in from Settings
+    pattern-either:
+      - pattern: process.env
+    paths:
+      exclude:
+        - "**/src/settings.ts"

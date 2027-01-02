@@ -202,3 +202,25 @@ tool = "Lighthouse CI, with a page-speed budget"
 command = "node_modules/.bin/vite build && CHROME_PATH=\"$(node -p \"require('@playwright/test').chromium.executablePath()\")\" node_modules/.bin/lhci collect && node_modules/.bin/lhci assert"
 workdir = "web"
 publisher = "Google Chrome team (GoogleChrome organisation; npm maintainers Paul Irish, Patrick Hulce, Connor Clark, Adam Raine), Apache-2.0 licence; github.com/GoogleChrome/lighthouse-ci; @lhci/cli on npm since 2019-09-09, pinned 0.16.1 (2026-11-11, the latest, which runs Lighthouse 13.6.0), about 11.8 million downloads last month; chosen in Maya; checked 2026-12-08"
+
+# The lines this profile adds to docs/libraries.md (EN-8), in plain words.
+[[library]]
+names = ["HTML", "CSS"]
+does = "The screens and how they look"
+checked_by = "Playwright, axe, stylelint and Lighthouse"
+why = "To catch screens that break, that some people can't use, colours outside the design, and slow pages"
+min_size = "full"
+
+[[library]]
+names = ["vite"]
+does = "Builds the screens into files a browser can open"
+checked_by = "Playwright, on the built screens, and npm audit"
+why = "To catch a build that breaks the screens, and known security holes"
+min_size = "full"
+
+[[library]]
+names = ["@playwright/test", "playwright-core", "@axe-core/playwright", "@lhci/cli", "stylelint", "stylelint-config-standard", "stylelint-declaration-strict-value", "stylelint-value-no-unknown-custom-properties"]
+does = "The tools that check the screens"
+checked_by = "npm audit"
+why = "Other people wrote them, so they can have known security holes too"
+min_size = "full"

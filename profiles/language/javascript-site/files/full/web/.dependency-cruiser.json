@@ -1,0 +1,14 @@
+{
+  "forbidden": [
+    {
+      "name": "core-imports-nothing-outer",
+      "comment": "The core holds the business rules in plain JavaScript: it imports nothing from adapters, features, styles or main.js (CQ-6).",
+      "severity": "error",
+      "from": { "path": "^src/core/" },
+      "to": { "path": "^src/(adapters|features|styles)/|^src/main\\.js$" }
+    }
+  ],
+  "options": {
+    "doNotFollow": { "path": "node_modules" }
+  }
+}

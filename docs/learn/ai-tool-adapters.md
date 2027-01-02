@@ -155,7 +155,7 @@ If one of these two fails, or the list of issues does, the helper does not take 
 
 ## The playbook's skills in each tool
 
-The playbook has four skills: `start-a-project`, `audit-a-project`, `review` and `merge`. Each is written once, in `skills/<name>/SKILL.md`. Every project also gets byte-for-byte copies in `.agents/skills/` (a test checks the copies). Everything in this section was confirmed on 2026-12-08.
+The playbook has five skills: `start-a-project`, `audit-a-project`, `set-up-checks`, `review` and `merge`. Each is written once, in `skills/<name>/SKILL.md`. Every project also gets byte-for-byte copies in `.agents/skills/` (a test checks the copies). Everything in this section was confirmed on 2026-12-08.
 
 ### One skill format for every tool
 
@@ -170,7 +170,7 @@ The playbook has four skills: `start-a-project`, `audit-a-project`, `review` and
   - https://code.claude.com/docs/en/plugins-reference: the manifest goes in `.claude-plugin/plugin.json`; "`name` is the only required key"; `version` "keeps users on that version until you change it"; the standard layout puts "One `<name>/SKILL.md` per skill" under `skills/`; "Every component is namespaced under" the plugin name, so the skills run as `/playbook:start-a-project`, `/playbook:audit-a-project` and `/playbook:merge`. The same page says "A `CLAUDE.md` at the plugin root isn't loaded as context, and `claude plugin validate` warns when it finds one", and lists commands as "Flat Markdown command files". So this repo's own `CLAUDE.md` gives only a warning, and the Gemini CLI `.toml` files in `commands/` are not Claude Code commands.
   - https://code.claude.com/docs/en/plugins/marketplace-reference.md: the catalogue goes in `.claude-plugin/marketplace.json`; "`name`, `owner`, and `plugins` are required"; `owner` needs `name`; each plugin entry needs `name` and `source`; a relative `source` "Must start with `./`" and resolves from the folder that holds `.claude-plugin/`. A plugin at the top of the repo is written `"source": "./"` on that page.
   - https://code.claude.com/docs/en/plugins/host-marketplace.md: users run `/plugin marketplace add your-org/your-marketplace`, may append `#<ref>` to pin a tag, then `/plugin install <plugin>@<marketplace>`. Set `version` in `plugin.json` or in the catalogue entry, not both.
-- What we wrote: a plugin named `playbook` with `version` `1.4.0` (kept equal to `VERSION` without `-dev` by a test), in a catalogue named `engineering-playbook` whose one entry has `"source": "./"`.
+- What we wrote: a plugin named `playbook` with `version` `1.5.0` (kept equal to `VERSION` without `-dev` by a test), in a catalogue named `engineering-playbook` whose one entry has `"source": "./"`.
 - Once per machine, in a terminal: `claude plugin install playbook --marketplace SutraNayan/ai-engineering-playbook`. In a terminal it "Requires Claude Code v2.1.292 or later"; typed inside Claude Code, as `/plugin install ... --marketplace ...`, v2.1.275 (https://code.claude.com/docs/en/discover-plugins, read on 2026-12-30). The terminal form was tried that day with 2.1.358.
 - No `#<tag>` after the repo's name. With one, the plugin is locked: tried on 2026-12-30 with 2.1.358, a plugin installed with a tag stayed on it after `claude plugin marketplace update` and `claude plugin update`, and adding the marketplace again with a newer tag was refused. Without one, those two commands moved it from 1.1.1 to 1.3.0; `claude plugin update` alone did not.
 - `scripts/update-playbook` reads the text of `claude plugin marketplace list` (the `Source:` line, such as `GitHub (owner/repo)`, with `@<tag>` when it is locked) and `claude plugin list` (`Version:` and `Scope:`). Seen on 2026-12-30 with 2.1.358. If a later version words them differently, the script reports a problem instead of success.
@@ -184,8 +184,8 @@ The playbook has four skills: `start-a-project`, `audit-a-project`, `review` and
   - https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/extensions/reference.md: "Each extension must have a `gemini-extension.json` file in its root directory." `name` "should be lowercase or numbers and use dashes instead of underscores or spaces", and "we expect this name to match the extension directory name"; `version` is "The version of the extension". Without `contextFileName`, only a `GEMINI.md` in the extension is loaded as context; this repo has none, so the playbook's own `AGENTS.md` is not loaded into the owner's sessions. Agent skills: "Place skill definitions in a `skills/` directory." Commands: "placing TOML files in a `commands/` subdirectory"; "`commands/gcs/sync.toml` becomes `/gcs:sync`". Install: `gemini extensions install <source> [--ref <ref>]`, where `<source>` is "The GitHub URL or local path of the extension"; "To install from GitHub, you must have `git` installed".
   - https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/cli/custom-commands.md: a command file needs `prompt` (string) and may have `description` (string). If `prompt` has no `{{args}}`, whatever the user typed after the command is added to the end of the prompt.
   - https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/cli/skills.md: skills follow https://agentskills.io; extension skills are one discovery tier; workspace skills are read from `.gemini/skills/` "or the `.agents/skills/` alias". So inside a project, Gemini CLI also finds the copies in `.agents/skills/`, and those win over the extension's copy of the same name.
-- What we wrote: an extension named `engineering-playbook`, `version` `1.4.0`, with four commands, `/playbook:start`, `/playbook:audit`, `/playbook:review` and `/playbook:merge`. Each command's prompt only says to use the matching skill; the skill holds the steps.
-- Once per machine, in a terminal: `gemini extensions install https://github.com/SutraNayan/ai-engineering-playbook --ref v1.4.0`.
+- What we wrote: an extension named `engineering-playbook`, `version` `1.5.0`, with five commands, `/playbook:start`, `/playbook:audit`, `/playbook:checks`, `/playbook:review` and `/playbook:merge`. Each command's prompt only says to use the matching skill; the skill holds the steps.
+- Once per machine, in a terminal: `gemini extensions install https://github.com/SutraNayan/ai-engineering-playbook --ref v1.5.0`.
 
 ### Codex: skills
 
@@ -207,10 +207,10 @@ The playbook has four skills: `start-a-project`, `audit-a-project`, `review` and
 Each skill that needs the `playbook` command first clones the release it ships with into a new temporary folder, then runs the command from that clone:
 
 ```
-tmp="$(mktemp -d)" && git clone --quiet --depth 1 --branch v1.4.0 https://github.com/SutraNayan/ai-engineering-playbook.git "$tmp" && uv run --no-dev --project "$tmp" playbook <init|audit> ...
+tmp="$(mktemp -d)" && git clone --quiet --depth 1 --branch v1.5.0 https://github.com/SutraNayan/ai-engineering-playbook.git "$tmp" && uv run --no-dev --project "$tmp" playbook <init|audit> ...
 ```
 
-- The tag `v1.4.0` is written out in each skill; a test keeps it equal to `VERSION` without `-dev`.
+- The tag `v1.5.0` is written out in each skill; a test keeps it equal to `VERSION` without `-dev`.
 - `uv run --project <folder>` installs the clone's own project and runs the command from it. `--no-dev` skips the development tools (`uv run --help`, uv 0.11.32: "--no-dev  Disable the development dependency group"; "--project <PROJECT>  Discover a project in the given directory").
 - Tried on 2026-12-08 (Linux, uv 0.11.32, git 2.43.0): a clone from a local copy of this repo at a temporary tag, then `playbook --version`, `playbook init` into a relative folder and `playbook audit` on it, all run from a different folder. Then the two skills' own commands, word for word except for the clone address, against a copy of this repo tagged `v1.0.0`: `init` made a full project in a folder whose name has a space, and the audit command, run inside it, saved `docs/reviews/audit-2026-12-08.md` with no gaps. uv installs the clone in editable mode, so the command finds `VERSION`, `templates/`, `profiles/` and `playbook/` inside the clone, and relative paths are read from the folder the person is in.
 - The start skill splits the line in two: it clones first and prints the clone's folder, because the owner reads the process from the clone, and runs `init` later, at Slice 0.
@@ -229,7 +229,7 @@ Why not `uvx --from "git+https://github.com/SutraNayan/ai-engineering-playbook@v
 - GitHub Copilot: https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/add-skills: "create a `~/.copilot/skills` or `~/.agents/skills` directory in your local home directory". Copilot picks a skill by its description.
 - Cursor: its page could not be read that day, so the setup guide leaves it out.
 
-Only `start-a-project` and `audit-a-project` go there. `review` and `merge` belong to one project and have common names, so they stay inside it. Tried on a Mac on 2026-12-30, with the 1.3.0 skills: Codex 0.180.0 and Gemini CLI 0.42.0 both ran `start-a-project`.
+Only `start-a-project`, `audit-a-project` and `set-up-checks` go there. `review` and `merge` belong to one project and have common names, so they stay inside it. Tried on a Mac on 2026-12-30, with the 1.3.0 skills: Codex 0.180.0 and Gemini CLI 0.42.0 both ran `start-a-project`.
 
 ### Not supported yet
 

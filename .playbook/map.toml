@@ -1,5 +1,7 @@
 code_roots = ["tools/playbook_tools"]
 ignore = [".git", ".venv", "node_modules", ".check-report", ".superpowers", ".pytest_cache", ".ruff_cache"]
+# The files new projects get, and the samples for the tests: each project decides its own checks.
+borrowed = ["templates/", "profiles/", "tests/fixtures/"]
 
 [lanes]
 # The careful list for this repo. The owner approved the change-lanes design on 2026-12-14.
@@ -19,6 +21,10 @@ ai-instructions = []
 fair-housing = []
 paid-services = []
 hosting = []
+
+[[folder]]
+path = "guide"
+holds = "What to check for each technology, which tool does it, and why"
 
 [[folder]]
 path = "tools"
@@ -50,7 +56,7 @@ holds = "Settings that point Gemini CLI at AGENTS.md"
 
 [[folder]]
 path = "skills"
-holds = "The playbook's skills: start-a-project, audit-a-project, merge and review"
+holds = "The playbook's skills: start-a-project, audit-a-project, set-up-checks, merge and review"
 
 [[folder]]
 path = "commands"

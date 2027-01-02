@@ -13,17 +13,18 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from playbook_tools import fixed_places, questions
+from playbook_tools import fixed_places, guide, questions
 
 if TYPE_CHECKING:
     from playbook_tools.cli import Subparsers
 
 type Renderers = Mapping[str, Callable[[], str]]
 
-# `questions` does not import this module, so registering here causes no import cycle.
+# These modules do not import this one, so registering here causes no import cycle.
 BLOCKS: dict[Path, Renderers] = {
     Path("playbook/01-questions.md"): {"questions": questions.render},
     Path("playbook/03-structure.md"): {"fixed-places": fixed_places.render},
+    Path("guide/README.md"): {"technologies": guide.render},
 }
 
 

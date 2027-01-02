@@ -1,4 +1,4 @@
-# What hasn't been proven yet (1.4.0)
+# What hasn't been proven yet (1.5.0)
 
 These are the gaps I know about. If you find another, please open an issue.
 
@@ -19,7 +19,10 @@ These are the gaps I know about. If you find another, please open an issue.
 - **Windows** has not been tried at all.
 - **`update-playbook`** was run on Linux, with Claude Code 2.1.358. On a Mac, only an earlier form of it was tried, a function with the same commands.
 - **In the AI tools,** `start-a-project` was tried on a Mac on December 30, 2026, with 1.3.0: in Claude Code (2.1.358, as a plugin) up to its first questions, and, from the shared folder, in Codex (0.180.0) and Gemini CLI (0.42.0), where the owner reported that it started. Nobody has gone through all seven steps with it yet. The audit skill, the Gemini extension, Antigravity and GitHub Copilot have not been tried. Tests check the file shapes against each tool's documentation.
-- `samples.yml` builds three sample projects weekly and when a `v` tag is pushed, which publishing a release with a new tag does too. With 1.3.0 they passed on GitHub on December 30, 2026. The weekly run has not happened with this release yet.
+- `samples.yml` builds twelve sample projects weekly and when a `v` tag is pushed, which publishing a release with a new tag does too. The eight for the sets of 1.5.0 have run on Linux only, not on GitHub yet.
+- **Nobody has built a real project with the four new sets yet.** They were proven in sample projects, with a planted mistake for each check.
+- **The guide:** most of its entries were looked up on the makers' pages on January 1, 2027, and not tried. Each entry says which. Go and Vue were tried in small projects.
+- **The list of what a project uses** is compared by name. The check makes sure there is an answer, not that it is a good one. It can't see a service that is called without a package, such as a payment page reached with `fetch`: the skill asks the owner about those. Nor does it look in hidden folders, other than for GitHub Actions, in settings files such as `.yaml`, at files without an ending and without a `#!` line, other than the best known, inside Git submodules, or at libraries that a program loads by a name it works out while it runs.
 - Antigravity workflows are deprecated by Google but still work. Skills are the lasting route.
 - Update requests for npm and Python packages (Dependabot) are switched off.
 - A new project's CI workflow (`ci.yml`) has never run on GitHub: `samples.yml` builds sample projects with pytest, not through their own workflow. Its first real run is the first pull request of the first project.

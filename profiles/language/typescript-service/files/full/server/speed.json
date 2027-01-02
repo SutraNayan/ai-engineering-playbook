@@ -1,0 +1,5 @@
+{
+  "seconds": 5,
+  "connections": 10,
+  "addresses": [{ "path": "/health", "slowestMs": 200 }]
+}

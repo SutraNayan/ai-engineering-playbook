@@ -102,7 +102,9 @@ What fills each part, why it won, what lost, and the cost.
 
 **The project's needs choose the technology, never the playbook.** Compare the options on the requirements from step 2 and the architecture from step 3. Whether the playbook already has a profile never counts for or against an option, so it is not written in the decision table.
 
-**The checks come after the choice.** A profile is a ready-made set of checks for one technology. If one fits what was chosen, use it. When no profile fits, nothing stops: the project brings its own checks. Do 1 and 2 now, and 3 to 5 in the first slice:
+**The checks come after the choice, and nothing is left out.** For every language, framework, library and service, the owner hears what can go wrong, what catches it and why, and decides. "No good tool" is a fine answer, with what is done instead. The `set-up-checks` skill does this with the [guide](../guide/README.md), now and each time something new is added. What was decided goes in `docs/libraries.md`, and the check command stops at anything that is not there.
+
+A profile is a ready-made set of checks for one technology. If one fits what was chosen, use it. When no profile fits, nothing stops: the project brings its own checks. Do 1 and 2 now, and 3 to 5 in the first slice:
 
 1. For each question that applies, pick a tool that suits the chosen technology. Take what fits from the profiles there are.
 2. Look up who publishes each tool, and show the owner the same one-page summary a profile has. Nothing is installed before they approve it.
@@ -141,6 +143,7 @@ The "without it" column is always filled in. Larger decisions can also be shown 
 
 - [ ] You saw a decision table for each choice and picked, in your own words.
 - [ ] Each profile, or the project's own set of checks, was approved from its one-page summary (what each tool checks, who publishes it, its threshold).
+- [ ] For everything the project uses, you can say what checks it, or that nothing good exists and what is done instead.
 - [ ] The cost of running it is acceptable.
 
 ## Step 6: Roles and rules

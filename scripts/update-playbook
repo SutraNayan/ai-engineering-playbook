@@ -7,7 +7,7 @@
 #   update-playbook --remove   take it all away again
 #
 # It downloads the newest playbook, then changes three things in your home folder:
-#   ~/.agents/skills/             start-a-project and audit-a-project, which Codex, Gemini CLI,
+#   ~/.agents/skills/             three skills (see SKILLS below), which Codex, Gemini CLI,
 #                                 Antigravity and GitHub Copilot read
 #   Claude Code's plugin          only if Claude Code is installed
 #   ~/.local/bin/update-playbook  this script, so the short command works
@@ -17,7 +17,7 @@ set -u
 
 NAME="SutraNayan/ai-engineering-playbook"
 REPO="https://github.com/$NAME.git"
-SKILLS="start-a-project audit-a-project"
+SKILLS="start-a-project audit-a-project set-up-checks"
 MARKET="engineering-playbook"
 PLUGIN="playbook@$MARKET"
 # Lines that only the playbook's own files hold: the skills download it, and this script says so.
@@ -78,8 +78,15 @@ copy_skills() {
 # claude_code ARGUMENTS: run Claude Code in an empty folder. Run in a project, it would also see,
 # and could change, that project's own settings.
 claude_code() {
-  (cd "$tmp/empty" && claude "$@" </dev/null)
+  (cd "$tmp/empty" && "$claude_program" "$@" </dev/null)
 }
+
+# Where Claude Code is, as a full path: it runs in another folder, where "./bin/claude" is not.
+claude_program=$(command -v claude 2>/dev/null) || claude_program=""
+case "$claude_program" in
+  '' | /*) ;;
+  *) claude_program="$PWD/$claude_program" ;;
+esac
 
 # market_source: say where Claude Code gets the playbook from: "none", "ours", "locked" (ours,
 # at one version), "unknown" (Claude Code gave no answer this script can read), or the other

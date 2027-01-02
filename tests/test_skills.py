@@ -20,10 +20,11 @@ SKILLS = ROOT / "skills"
 COPIES = TEMPLATES / ".agents" / "skills"
 COMMANDS = ROOT / "commands" / "playbook"
 WORKFLOWS = TEMPLATES / ".agents" / "workflows"
-EXPECTED_SKILLS = {"start-a-project", "audit-a-project", "merge", "review"}
+EXPECTED_SKILLS = {"start-a-project", "audit-a-project", "set-up-checks", "merge", "review"}
 COMMAND_SKILL = {
     "start": "start-a-project",
     "audit": "audit-a-project",
+    "checks": "set-up-checks",
     "merge": "merge",
     "review": "review",
 }
@@ -184,7 +185,11 @@ def test_the_adapter_notes_pin_the_release() -> None:
 def test_skills_pin_the_release_they_ship_in() -> None:
     tag = release_tag()
     cloning = [p for p in skill_files() if REPO_URL in p.read_text(encoding="utf-8")]
-    assert {p.parent.name for p in cloning} == {"start-a-project", "audit-a-project"}
+    assert {p.parent.name for p in cloning} == {
+        "start-a-project",
+        "audit-a-project",
+        "set-up-checks",
+    }
     checked = [*skill_files(), *COMMANDS.glob("*.toml"), *WORKFLOWS.glob("*.md")]
     for path in checked:
         text = path.read_text(encoding="utf-8")

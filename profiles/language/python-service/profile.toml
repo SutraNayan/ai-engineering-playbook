@@ -242,10 +242,10 @@ workdir = "server"
 publisher = "The engineering playbook's own checker, scripts/playbook_check.py, copied into every project; standard library only, no outside package; checked 2026-12-26"
 
 [answers.SE-2]
-tool = "semgrep, Python rules (p/python)"
-command = "uvx semgrep@1.188.0 scan --config p/python --error --metrics=off --quiet __package__"
+tool = "semgrep, its default and Python rules"
+command = "uvx semgrep@1.188.0 scan --config p/default --config p/python --error --metrics=off --quiet __package__"
 workdir = "server"
-publisher = "Semgrep Inc., LGPL-2.1 licence; github.com/semgrep/semgrep; on PyPI since 2020-05-06, latest release 1.188.0 (2026-12-02), about 24 million downloads last month (pypistats.org); the p/python rules come from Semgrep's registry at semgrep.dev; used in Maya; checked 2026-12-08"
+publisher = "Semgrep Inc., LGPL-2.1 licence; github.com/semgrep/semgrep; on PyPI since 2020-05-06, latest release 1.188.0 (2026-12-02), about 24 million downloads last month (pypistats.org); the p/default and p/python rules come from Semgrep's registry at semgrep.dev; used in Maya; checked 2026-12-08"
 
 [answers.SE-7]
 tool = "semgrep, settings rule (.semgrep/settings.yml)"
@@ -261,3 +261,32 @@ publisher = "Made by Trail of Bits with support from Google, maintained by the P
 
 [answers.PE-1]
 gap = "budgets are set per product type"
+
+# The lines this profile adds to docs/libraries.md (EN-8), in plain words.
+[[library]]
+names = ["Python"]
+does = "The language the server is written in"
+checked_by = "ruff, pyright and pytest"
+why = "To catch messy code, mixed-up values and a feature that stops working"
+max_size = "small"
+
+[[library]]
+names = ["Python"]
+does = "The language the server is written in"
+checked_by = "ruff, pyright, pytest, semgrep, import-linter and mutmut"
+why = "To catch messy code, mixed-up values, broken features, unsafe code, parts that get tangled, and tests that notice nothing"
+min_size = "full"
+
+[[library]]
+names = ["ruff", "pyright", "pytest", "pytest-cov"]
+does = "The tools that do the checking"
+checked_by = "Nothing more"
+why = "They run on your computer and on GitHub, never for the people who use the project"
+max_size = "small"
+
+[[library]]
+names = ["ruff", "pyright", "pytest", "pytest-cov", "import-linter", "mutmut", "pip-audit"]
+does = "The tools that do the checking"
+checked_by = "pip-audit"
+why = "Other people wrote them, so they can have known security holes too"
+min_size = "full"

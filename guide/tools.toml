@@ -1,0 +1,508 @@
+# The tools the guide can suggest: who makes each one, where its official page is, and when we
+# looked. `packages` is how its package registry names it. A tool comes in only after the owner of
+# a project says yes.
+
+[[tool]]
+name = "Prettier"
+maker = "the Prettier team"
+link = "https://prettier.io/"
+packages = ["prettier"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "ESLint"
+maker = "the ESLint team (OpenJS Foundation)"
+link = "https://eslint.org/"
+packages = ["eslint"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "typescript-eslint"
+maker = "the typescript-eslint team"
+link = "https://typescript-eslint.io/"
+packages = ["typescript-eslint"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "TypeScript"
+maker = "Microsoft"
+link = "https://www.typescriptlang.org/"
+packages = ["typescript"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "Vitest"
+maker = "the Vitest team"
+link = "https://vitest.dev/"
+packages = ["vitest"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "Playwright"
+maker = "Microsoft"
+link = "https://playwright.dev/"
+packages = ["@playwright/test"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "axe"
+maker = "Deque Systems"
+link = "https://www.deque.com/axe/"
+packages = ["@axe-core/playwright"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "Lighthouse"
+maker = "Google's Chrome team"
+link = "https://github.com/GoogleChrome/lighthouse-ci"
+packages = ["@lhci/cli"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "stylelint"
+maker = "the stylelint team"
+link = "https://stylelint.io/"
+packages = ["stylelint"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "html-validate"
+maker = "David Sveningsson"
+link = "https://html-validate.org/"
+packages = ["html-validate"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "semgrep"
+maker = "Semgrep Inc."
+link = "https://semgrep.dev/"
+packages = ["semgrep"]
+looked_up = "2027-01-01"
+note = "Use its default set (p/default). Its small sets for one language missed most of the security holes tried on them on 2027-01-01. For JavaScript and TypeScript, add the playbook's own rules: `.semgrep/safety.yml` in a ready-made set"
+
+[[tool]]
+name = "npm audit"
+maker = "npm (GitHub)"
+link = "https://docs.npmjs.com/cli/commands/npm-audit"
+packages = []
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "dependency-cruiser"
+maker = "Sander Verweij"
+link = "https://github.com/sverweij/dependency-cruiser"
+packages = ["dependency-cruiser"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "Testing Library"
+maker = "the Testing Library team"
+link = "https://testing-library.com/"
+packages = ["@testing-library/react", "@testing-library/svelte"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "React's hooks rules"
+maker = "Meta, who make React"
+link = "https://react.dev/reference/eslint-plugin-react-hooks"
+packages = ["eslint-plugin-react-hooks"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "Next.js's ESLint rules"
+maker = "Vercel, who make Next.js"
+link = "https://nextjs.org/docs/app/api-reference/config/eslint"
+packages = ["eslint-config-next"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "astro check"
+maker = "the Astro team"
+link = "https://docs.astro.build/en/reference/cli-reference/"
+packages = ["@astrojs/check"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "Astro's ESLint rules"
+maker = "ota-meshi, a community developer"
+link = "https://ota-meshi.github.io/eslint-plugin-astro/"
+packages = ["eslint-plugin-astro"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "Vue's ESLint rules"
+maker = "the Vue team"
+link = "https://eslint.vuejs.org/"
+packages = ["eslint-plugin-vue"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "vue-tsc"
+maker = "the Vue team"
+link = "https://vuejs.org/guide/typescript/overview.html"
+packages = ["vue-tsc"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "Vue Test Utils"
+maker = "the Vue team"
+link = "https://test-utils.vuejs.org/"
+packages = ["@vue/test-utils"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "Nuxt's ESLint rules"
+maker = "the Nuxt team"
+link = "https://eslint.nuxt.com/"
+packages = ["@nuxt/eslint"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "Nuxt Test Utils"
+maker = "the Nuxt team"
+link = "https://nuxt.com/docs/getting-started/testing"
+packages = ["@nuxt/test-utils"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "svelte-check"
+maker = "the Svelte team"
+link = "https://svelte.dev/docs/cli/sv-check"
+packages = ["svelte-check"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "Svelte's ESLint rules"
+maker = "the Svelte team"
+link = "https://sveltejs.github.io/eslint-plugin-svelte/"
+packages = ["eslint-plugin-svelte"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "Angular's own test command"
+maker = "Google, who make Angular"
+link = "https://angular.dev/guide/testing"
+packages = []
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "Angular's ESLint rules"
+maker = "the angular-eslint team"
+link = "https://www.npmjs.com/package/angular-eslint"
+packages = ["angular-eslint"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "Tailwind's Prettier plugin"
+maker = "Tailwind Labs"
+link = "https://tailwindcss.com/docs/editor-setup"
+packages = ["prettier-plugin-tailwindcss"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "supertest"
+maker = "the ladjs community"
+link = "https://www.npmjs.com/package/supertest"
+packages = ["supertest"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "Nest's testing tools"
+maker = "the NestJS team"
+link = "https://docs.nestjs.com/fundamentals/testing"
+packages = ["@nestjs/testing"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "autocannon"
+maker = "Matteo Collina"
+link = "https://www.npmjs.com/package/autocannon"
+packages = ["autocannon"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "ruff"
+maker = "Astral"
+link = "https://docs.astral.sh/ruff/"
+packages = ["ruff"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "pyright"
+maker = "Microsoft"
+link = "https://microsoft.github.io/pyright/"
+packages = ["pyright"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "pytest"
+maker = "the pytest team"
+link = "https://docs.pytest.org/"
+packages = ["pytest"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "pip-audit"
+maker = "the Python Packaging Authority"
+link = "https://pypi.org/project/pip-audit/"
+packages = ["pip-audit"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "Django's own checks"
+maker = "the Django team"
+link = "https://docs.djangoproject.com/en/stable/howto/deployment/checklist/"
+packages = []
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "pytest-django"
+maker = "the pytest-dev community"
+link = "https://pypi.org/project/pytest-django/"
+packages = ["pytest-django"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "FastAPI's test client"
+maker = "the FastAPI team"
+link = "https://fastapi.tiangolo.com/tutorial/testing/"
+packages = []
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "Flask's test client"
+maker = "the Pallets team"
+link = "https://flask.palletsprojects.com/en/stable/testing/"
+packages = []
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "go vet"
+maker = "Google's Go team"
+link = "https://pkg.go.dev/cmd/vet"
+packages = []
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "go test"
+maker = "Google's Go team"
+link = "https://pkg.go.dev/testing"
+packages = []
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "golangci-lint"
+maker = "the golangci team"
+link = "https://golangci-lint.run/"
+packages = []
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "govulncheck"
+maker = "Google's Go team"
+link = "https://go.dev/doc/tutorial/govulncheck"
+packages = []
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "cargo test"
+maker = "the Rust project"
+link = "https://doc.rust-lang.org/cargo/commands/cargo-test.html"
+packages = []
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "Clippy"
+maker = "the Rust project"
+link = "https://doc.rust-lang.org/clippy/"
+packages = []
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "cargo-audit"
+maker = "the RustSec project"
+link = "https://rustsec.org/"
+packages = []
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "Checkstyle"
+maker = "the Checkstyle team"
+link = "https://checkstyle.org/"
+packages = []
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "SpotBugs"
+maker = "the SpotBugs team"
+link = "https://spotbugs.github.io/"
+packages = []
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "JUnit"
+maker = "the JUnit team"
+link = "https://junit.org/"
+packages = []
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "PHPStan"
+maker = "Ondřej Mirtes"
+link = "https://phpstan.org/"
+packages = ["phpstan/phpstan"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "PHPUnit"
+maker = "Sebastian Bergmann"
+link = "https://phpunit.de/"
+packages = ["phpunit/phpunit"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "Laravel Pint"
+maker = "the Laravel team"
+link = "https://laravel.com/docs/pint"
+packages = ["laravel/pint"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "composer audit"
+maker = "the Composer team"
+link = "https://getcomposer.org/doc/03-cli.md"
+packages = []
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "RuboCop"
+maker = "the RuboCop team"
+link = "https://rubocop.org/"
+packages = ["rubocop"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "Brakeman"
+maker = "Justin Collins"
+link = "https://brakemanscanner.org/"
+packages = ["brakeman"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "bundler-audit"
+maker = "the rubysec group"
+link = "https://rubygems.org/gems/bundler-audit"
+packages = ["bundler-audit"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "Rails's own tests"
+maker = "the Rails team"
+link = "https://guides.rubyonrails.org/testing.html"
+packages = ["minitest"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "dotnet format"
+maker = "Microsoft"
+link = "https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-format"
+packages = []
+looked_up = "2027-01-01"
+
+[[tool]]
+name = ".NET's own code analysis"
+maker = "Microsoft"
+link = "https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/overview"
+packages = []
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "dotnet package list"
+maker = "Microsoft"
+link = "https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-package-list"
+packages = []
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "dotnet test"
+maker = "Microsoft"
+link = "https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-test"
+packages = []
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "PGlite"
+maker = "Electric"
+link = "https://pglite.dev/docs/"
+packages = ["@electric-sql/pglite"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "Squawk"
+maker = "the Squawk team"
+link = "https://squawkhq.com/docs/"
+packages = ["squawk-cli"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "SQLFluff"
+maker = "the SQLFluff community"
+link = "https://docs.sqlfluff.com/en/stable/"
+packages = ["sqlfluff"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "drizzle-kit check"
+maker = "the Drizzle team"
+link = "https://orm.drizzle.team/docs/drizzle-kit-check"
+packages = ["drizzle-kit"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "prisma validate"
+maker = "Prisma"
+link = "https://www.prisma.io/docs/orm/reference/prisma-cli-reference"
+packages = ["prisma"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "alembic check"
+maker = "the SQLAlchemy team"
+link = "https://alembic.sqlalchemy.org/en/latest/autogenerate.html"
+packages = ["alembic"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "Docker's build checks"
+maker = "Docker"
+link = "https://docs.docker.com/build/checks/"
+packages = []
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "ShellCheck"
+maker = "Vidar Holen"
+link = "https://www.shellcheck.net/"
+packages = []
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "zizmor"
+maker = "the zizmor team"
+link = "https://docs.zizmor.sh/"
+packages = ["zizmor"]
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "The playbook's own checks"
+maker = "this playbook"
+link = "https://github.com/SutraNayan/ai-engineering-playbook"
+packages = []
+looked_up = "2027-01-01"
+
+[[tool]]
+name = "promptfoo"
+maker = "promptfoo"
+link = "https://www.promptfoo.dev/docs/intro/"
+packages = ["promptfoo"]
+looked_up = "2027-01-01"

@@ -1,0 +1,240 @@
+# The holes that matter most in a web project (SE-2), found with rules of the project's own.
+# semgrep's downloaded rules miss most of these: tried on 2027-01-01 with semgrep 1.188.0. The
+# playbook keeps an example of each hole, and of safe ways to write the same thing.
+#
+# What they can't see: a text that is put together in one place and used in another, a
+# password scrambled in two steps, and code loaded while the program runs. A reviewer looks
+# for those, and for jQuery's .html(). A name in capitals, such as COLUMNS, and a name like
+# placeholders count as a fixed text: never put a visitor's text in one.
+rules:
+  - id: text-in-a-database-question
+    languages: [javascript, typescript]
+    severity: HIGH
+    message: >-
+      SE-2: a text is glued into a database question, so a visitor can read or delete
+      everything → give the value separately: query("... where name = $1", [name]). Really
+      safe? Ask the owner, then write // nosemgrep: text-in-a-database-question above it, with
+      the reason
+    patterns:
+      - pattern-either:
+          - pattern: $CALL($SQL, ...)
+          - pattern: "$CALL({..., text: $SQL, ...}, ...)"
+          - pattern: "$CALL({..., sql: $SQL, ...}, ...)"
+      - metavariable-regex:
+          metavariable: $CALL
+          regex: (?s)^(?!(t|i18n|intl)\.).*\.\s*(query|execute|exec|run|all|each|get|prepare|raw|unsafe|\$queryRawUnsafe|\$executeRawUnsafe)\s*(<.*>)?$
+      - metavariable-regex:
+          metavariable: $SQL
+          regex: (?is)^["'`(\s]*(select\s.*\sfrom|insert\s+into|update\s.*\sset|delete\s+from|(create|alter|drop)\s+(table|index|view|role|database|schema)|with\s.*\sas)\s
+      - metavariable-pattern:
+          metavariable: $SQL
+          pattern-either:
+            - patterns:
+                - pattern: '"..." + $B'
+                - pattern-not: '"..." + "..."'
+            - patterns:
+                - pattern: "`...${$VALUE}...`"
+                # Not a name in capitals, a number, nor places for values: ?, ? or $1, $2.
+                - metavariable-regex:
+                    metavariable: $VALUE
+                    regex: (?s)^(?![A-Z][A-Z0-9_]*$)(?!(placeholders?|places|params)$)(?!(Number|parseInt|Math\.\w+)\(.*\)$)(?!(new\s+)?Array\(.*\)\.fill\(["']\?["']\)\.join\(["'`][,\s]*["'`]\)$)(?!\w+\s*\+\s*\d+$)(?!\w+\.map\(\s*\([\w\s,]*\)\s*=>\s*["'`](\?|\$\$\{\w+(\s*\+\s*\d+)?\})["'`]\s*\)\.join\(["'`][,\s]*["'`]\)$)
+  - id: text-run-as-a-command
+    languages: [javascript, typescript]
+    severity: HIGH
+    message: >-
+      SE-2: a text is run as a command on the computer, so a visitor can run their own →
+      use execFile with a fixed program and a list of values, or don't run a program at all. Really safe?
+      Ask the owner, then write // nosemgrep: text-run-as-a-command above it, with
+      the reason
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      import { $RUN } from "$MODULE";
+                      ...
+                  - pattern-either:
+                      - pattern: $RUN($COMMAND, ...)
+                      - pattern: $PROMISE($RUN)($COMMAND, ...)
+              - patterns:
+                  - pattern-inside: |
+                      import { $RUN } from "$MODULE";
+                      ...
+                      const $OTHER = $PROMISE($RUN);
+                      ...
+                  - pattern: $OTHER($COMMAND, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          import * as $ALL from "$MODULE";
+                          ...
+                      - pattern-inside: |
+                          import $ALL from "$MODULE";
+                          ...
+                      - pattern-inside: |
+                          const $ALL = require("$MODULE");
+                          ...
+                  - pattern: $ALL.$RUN($COMMAND, ...)
+              - patterns:
+                  - pattern-inside: |
+                      const { $RUN } = require("$MODULE");
+                      ...
+                  - pattern: $RUN($COMMAND, ...)
+          - metavariable-regex:
+              metavariable: $MODULE
+              regex: ^(node:)?child_process$
+          - metavariable-regex:
+              metavariable: $RUN
+              regex: ^exec(Sync)?$
+          - metavariable-pattern:
+              metavariable: $COMMAND
+              patterns:
+                - pattern: $ANY
+                - pattern-not: '"..."'
+      - patterns:
+          - pattern: $START("$SHELL", [..., "$FLAG", $COMMAND, ...], ...)
+          - metavariable-regex:
+              metavariable: $SHELL
+              regex: ^(.*/)?(ba|z|da|k)?sh$|^(cmd|powershell|pwsh)(\.exe)?$
+          - metavariable-regex:
+              metavariable: $FLAG
+              regex: ^(-c|-lc|/c|-Command)$
+          - metavariable-pattern:
+              metavariable: $COMMAND
+              patterns:
+                - pattern: $ANY
+                - pattern-not: '"..."'
+      - patterns:
+          - pattern-either:
+              - pattern: "$START($COMMAND, {..., shell: true, ...})"
+              - pattern: "$START($COMMAND, $LIST, {..., shell: true, ...})"
+          - metavariable-pattern:
+              metavariable: $COMMAND
+              patterns:
+                - pattern: $ANY
+                - pattern-not: '"..."'
+  - id: text-run-as-code
+    languages: [javascript, typescript]
+    severity: HIGH
+    message: >-
+      SE-2: a text is run as code → find another way; almost nothing needs this. Really safe?
+      Ask the owner, then write // nosemgrep: text-run-as-code above it, with
+      the reason
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: eval($CODE)
+              - pattern: $WINDOW.eval($CODE)
+              - pattern: new Function(..., $CODE)
+              - pattern: Function(..., $CODE)
+              - pattern: $VM.runInNewContext($CODE, ...)
+              - pattern: $VM.runInThisContext($CODE, ...)
+              - pattern: $VM.runInContext($CODE, ...)
+          - metavariable-pattern:
+              metavariable: $CODE
+              patterns:
+                - pattern: $ANY
+                - pattern-not: '"..."'
+      - patterns:
+          - pattern-either:
+              - pattern: setTimeout($CODE, ...)
+              - pattern: setInterval($CODE, ...)
+          - metavariable-pattern:
+              metavariable: $CODE
+              pattern-either:
+                - pattern: '"..." + $B'
+                - pattern: "`...${$VALUE}...`"
+  - id: text-shown-as-page-code
+    languages: [javascript, typescript]
+    severity: HIGH
+    message: >-
+      SE-2: a text goes into the page as code, so a visitor's text can run in someone else's
+      browser → show it as plain text. For structured data, use
+      JSON.stringify(data).replace(/</g, "\\u003c"). Really safe? Ask the owner, then write
+      // nosemgrep: text-shown-as-page-code above it, with the reason
+    patterns:
+      - pattern-either:
+          - pattern: "{ __html: $HTML }"
+          - pattern: $ELEMENT.innerHTML = $HTML
+          - pattern: $ELEMENT.innerHTML += $HTML
+          - pattern: $ELEMENT["innerHTML"] = $HTML
+          - pattern: $ELEMENT.outerHTML = $HTML
+          - pattern: $ELEMENT.srcdoc = $HTML
+          - pattern: $ELEMENT.insertAdjacentHTML($WHERE, $HTML)
+          - pattern: $ELEMENT.setHTMLUnsafe($HTML, ...)
+          - pattern: $RANGE.createContextualFragment($HTML)
+          - pattern: document.write($HTML)
+          - pattern: document.writeln($HTML)
+          - pattern: <$TAG ... srcDoc={$HTML} ... />
+      # Not a text that was cleaned first, nor structured data without its <.
+      - pattern-not-inside: |
+          const $HTML = $CLEANER.sanitize(...);
+          ...
+      - pattern-not-inside: |
+          const $HTML = sanitizeHtml(...);
+          ...
+      - metavariable-regex:
+          metavariable: $HTML
+          regex: (?s)^(?!(\w+\.sanitize|sanitizeHtml)\(.*\)$)(?!JSON\.stringify\(.*\)\.replace(All)?\(\s*(/</g|["']<["'])\s*,\s*["'][^"']*["']\s*\)$)
+      - metavariable-pattern:
+          metavariable: $HTML
+          patterns:
+            - pattern: $ANY
+            - pattern-not: '"..."'
+  - id: password-kept-with-a-fast-hash
+    languages: [javascript, typescript]
+    severity: HIGH
+    message: >-
+      SE-2: a password is scrambled in a way that is quick to guess → use scrypt from
+      node:crypto, with a new salt for each person. Not a password?
+      Ask the owner, then write // nosemgrep: password-kept-with-a-fast-hash above it, with
+      the reason
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern: $HASH.update($PASSWORD, ...)
+              - metavariable-pattern:
+                  metavariable: $HASH
+                  pattern-either:
+                    - pattern: createHash(...)
+                    - pattern: $CRYPTO.createHash(...)
+          - patterns:
+              - pattern-either:
+                  - pattern: hash($KIND, $PASSWORD, ...)
+                  - pattern: $CRYPTO.hash($KIND, $PASSWORD, ...)
+              - metavariable-regex:
+                  metavariable: $KIND
+                  regex: (?i)^["'](md5|sha)
+      - metavariable-regex:
+          metavariable: $PASSWORD
+          regex: (?is)^(?!.*(token|reset|code)).*(password|passphrase|passwd|pwd|\b(pass|pw)\b)
+  - id: safe-connection-switched-off
+    languages: [javascript, typescript]
+    severity: HIGH
+    message: >-
+      SE-2: this talks to a server without checking who it is → take this out; if the server
+      has its own certificate, give that in ca. Really safe?
+      Ask the owner, then write // nosemgrep: safe-connection-switched-off above it, with
+      the reason
+    pattern-either:
+      - pattern: "{..., rejectUnauthorized: false, ...}"
+      - pattern: $OPTIONS.rejectUnauthorized = false
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = 0
+      - pattern: process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = '0'
+  - id: script-inside-a-page
+    languages: [regex]
+    severity: HIGH
+    message: >-
+      SE-2: the checks can't read code that is written inside an HTML page → put it in a .js
+      file and load that with <script type="module" src="...">
+    patterns:
+      - pattern-not-regex: (?s)<!--.*?-->
+      - pattern-either:
+          - pattern-regex: (?i)<script(?![^>]*\ssrc\s*=)(?![^>]*\stype\s*=\s*["']?(application/(ld\+)?json|importmap|speculationrules|text/(plain|template|html)))[^>]*>\s*[^<\s]
+          - pattern-regex: (?i)<[a-z][^>]*\son[a-z]+\s*=\s*["'][^"']
+          - pattern-regex: (?i)\shref\s*=\s*["']\s*javascript:\s*[^"'\s]
+    paths:
+      include:
+        - "*.html"
+        - "*.htm"

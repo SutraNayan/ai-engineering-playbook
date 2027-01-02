@@ -6,9 +6,9 @@ lists every rule it breaks, `find_profiles` finds them all under a root.
 
 Kinds:
 - `language` answers, or records a `gap` for, every profile question that
-  always applies.
+  always applies, and those of the flag it turns on, if any (see `PROFILE_FLAGS`).
 - `product` answers, or records a gap for, the profile questions whose
-  `applies_when` matches its product flag (see `PRODUCT_FLAGS`; the product
+  `applies_when` matches its product flag (see `PROFILE_FLAGS`; the product
   name is the profile name). It may answer other profile questions too.
 - `base` answers nothing. Its tools are listed as `[tools.NAME]` tables with a
   `publisher` record, which is the only thing checked for them.
@@ -69,7 +69,10 @@ DIRECTIONS: tuple[str, ...] = get_args(Direction.__value__)
 SCHEDULES: tuple[str, ...] = get_args(Schedule.__value__)
 SIZES: tuple[str, ...] = get_args(Size.__value__)
 
-PRODUCT_FLAGS: dict[str, str] = {"web-app": "screens"}
+# The profiles that turn on a flag: choosing one means the project has screens.
+PROFILE_FLAGS: dict[str, str] = dict.fromkeys(
+    ("web-app", "nextjs", "astro", "javascript-site"), "screens"
+)
 
 # One `uses:` value: an action pinned to a full commit, then its version as a comment.
 PINNED_ACTION = re.compile(r"[\w.-]+/[\w./-]+@[0-9a-f]{40} # v\d\S*")
@@ -120,6 +123,19 @@ class Folder:
 
 
 @dataclass(frozen=True)
+class Library:
+    """One `[[library]]`: a line this profile adds to the project's docs/libraries.md, for sizes
+    min_size to max_size. It names what the profile brings, and says what checks it and why."""
+
+    names: tuple[str, ...]
+    does: str
+    checked_by: str
+    why: str
+    min_size: str = "small"
+    max_size: str = "full"
+
+
+@dataclass(frozen=True)
 class FileSet:
     """A folder of files a profile copies into projects of sizes min_size to max_size."""
 
@@ -153,6 +169,7 @@ class Profile:
     folders: tuple[Folder, ...] = ()
     file_sets: tuple[FileSet, ...] = ()
     guard_rails: tuple[str, ...] = ()
+    libraries: tuple[Library, ...] = ()
 
 
 def _str_or_none(raw: dict[str, object], key: str) -> str | None:
@@ -239,6 +256,7 @@ def load_profile(directory: Path) -> Profile:
     raw_tools = cast(dict[str, dict[str, object]], data.get("tools", {}))
     raw_folders = cast(list[dict[str, object]], data.get("folder", []))
     raw_sets = cast(list[dict[str, object]], data.get("files", [{"path": "files"}]))
+    raw_libraries = cast(list[dict[str, object]], data.get("library", []))
     return Profile(
         name=name,
         kind=cast(Kind, kind),
@@ -264,6 +282,16 @@ def load_profile(directory: Path) -> Profile:
             for raw in raw_sets
         ),
         guard_rails=_guard_rails(name, data),
+        libraries=tuple(
+            Library(
+                _strings(raw, "names"),
+                _str_or_none(raw, "does") or "",
+                _str_or_none(raw, "checked_by") or "",
+                _str_or_none(raw, "why") or "",
+                *_size_range(raw),
+            )
+            for raw in raw_libraries
+        ),
     )
 
 
@@ -297,11 +325,12 @@ def _check_answer(profile: str, answer: Answer) -> list[str]:
 
 def _required(profile: Profile, questions: list[Question]) -> tuple[list[str], list[str]]:
     """Return (errors, IDs this profile must answer or gap)."""
+    flag = PROFILE_FLAGS.get(profile.name)
     if profile.kind == "language":
-        return [], [q.id for q in questions if q.applies_when == "always" and _by_profile(q)]
-    flag = PRODUCT_FLAGS.get(profile.name)
+        when = {"always", flag}
+        return [], [q.id for q in questions if q.applies_when in when and _by_profile(q)]
     if flag is None:
-        known = ", ".join(PRODUCT_FLAGS)
+        known = "web-app"
         return [f"{profile.name}: unknown product name; known products: {known}"], []
     return [], [q.id for q in questions if q.applies_when == flag and _by_profile(q)]
 
@@ -376,6 +405,21 @@ def _folder_errors(profile: Profile) -> list[str]:
     return errors
 
 
+def _library_errors(profile: Profile) -> list[str]:
+    """A profile brings no language or library without saying what checks it, and why."""
+    errors: list[str] = []
+    for number, library in enumerate(profile.libraries, start=1):
+        where = f"{profile.name} library {library.names[0] if library.names else f'#{number}'}"
+        answers = {"does": library.does, "checked_by": library.checked_by, "why": library.why}
+        if not library.names:
+            errors.append(f"{where}: names is missing")
+        errors += [f"{where}: {key} is missing" for key, text in answers.items() if _blank(text)]
+        if any(_breaks(text) or "|" in text for text in (*library.names, *answers.values())):
+            errors.append(f"{where}: a bar or a line break would break the table")
+        errors += _size_errors(where, library.min_size, library.max_size)
+    return errors
+
+
 def validate_profile(profile: Profile, questions: list[Question]) -> list[str]:
     """List every rule `profile` breaks; an empty list means it is valid."""
     errors = [
@@ -384,6 +428,7 @@ def validate_profile(profile: Profile, questions: list[Question]) -> list[str]:
         if _blank(publisher)
     ]
     errors += _folder_errors(profile)
+    errors += _library_errors(profile)
     errors += _hook_and_ci_errors(profile)
     if profile.kind == "base":
         errors += [

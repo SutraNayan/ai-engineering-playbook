@@ -91,6 +91,11 @@ skip() {
   add_row "$1" "$2" SKIP "$3"
 }
 
+SEMGREP_STOPPED="semgrep could not do its work, so this says nothing about your code. Most often it
+could not download its rules from semgrep.dev: try again when the internet works. On a company
+network or a cloud computer, ask for semgrep.dev to be allowed, or set REQUESTS_CA_BUNDLE to
+that network's certificates."
+
 # run_step ID TOOL WORKDIR COMMAND [HINT]: run COMMAND with bash in WORKDIR (empty: the
 # project root). HINT, if given, is added to the FAIL line.
 run_step() {
@@ -101,7 +106,9 @@ run_step() {
     dir="$3"
   fi
   printf '$ %s\n(in %s)\n\n' "$4" "$dir" >"$REPORT/$log"
-  if (cd "$dir" && bash -c "$4") </dev/null >>"$REPORT/$log" 2>&1; then
+  status=0
+  (cd "$dir" && bash -c "$4") </dev/null >>"$REPORT/$log" 2>&1 || status=$?
+  if [ "$status" -eq 0 ]; then
     printf 'PASS %s %s\n' "$1" "$2"
     add_row "$1" "$2" PASS "[output]($log)"
   else
@@ -110,6 +117,12 @@ run_step() {
     else
       printf 'FAIL %s %s\n' "$1" "$2"
     fi
+    # semgrep gives 1 for a finding. Another number means it could not work, and then it often
+    # says nothing at all (seen with 1.188.0, after waiting more than a minute).
+    case "$status:$4" in
+      1:*) ;;
+      *semgrep*) printf '%s\n' "$SEMGREP_STOPPED" >>"$REPORT/$log" ;;
+    esac
     tail -n 20 "$REPORT/$log" | sed 's/^\(.\)/    \1/'
     printf '    (full output: %s/%s)\n' "$REPORT" "$log"
     add_row "$1" "$2" FAIL "[output]($log)"
@@ -176,6 +189,9 @@ run_step SE-6 workflows "" "scripts/py scripts/playbook_check.py workflows"
 run_step RE-7 what-works "" "scripts/py scripts/playbook_check.py what-works"
 # A feature with no tests yet passes, but is named here on every run.
 sed -n 's/^RE-7: no tests yet for: /    &/p' "$REPORT/$log"
+run_step EN-8 libraries "" "scripts/py scripts/playbook_check.py libraries"
+# "No good tool" passes, but what has none is named here on every run.
+sed -n 's/^EN-8: no good tool for /    &/p' "$REPORT/$log"
 
 # Dependabot's commits cannot carry the Built-with trailer, so one is let off it (its first
 # line is still checked) when GitHub itself vouches for it: in CI, with GH_TOKEN set, GitHub

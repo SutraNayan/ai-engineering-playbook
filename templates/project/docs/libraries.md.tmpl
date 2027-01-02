@@ -1,0 +1,13 @@
+# What we use, and what checks it
+
+Every language, framework and library this project uses, in plain words. Nobody should have to guess whether something is checked.
+
+- **Before you use something new, decide what checks it.** `scripts/check` stops until its line is here. Ask your AI tool to use the `set-up-checks` skill: it looks up the tools, explains them, and you decide.
+- **Sometimes there is no good tool.** Then write `No good tool:` and what you do instead, such as trying it by hand before each release. That is a fine answer. Not asking is not.
+- One line can name several things, each in backticks, written as in the package file.
+- **A service, such as payments or email, gets a line too.** The check can't see most of those.
+- Files that aren't your project's own, such as examples, can be left out: `borrowed = ["examples/"]` in `.playbook/map.toml`.
+
+| What we use | What it does here | What checks it | Why | Decided |
+|---|---|---|---|---|
+| `GitHub Actions` | Runs the checks on GitHub, for each pull request | The playbook's own workflow check | To catch a workflow that could be given someone else's code, or may do more than it needs | At the start |$library_rows

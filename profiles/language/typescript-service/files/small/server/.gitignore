@@ -1,0 +1,4 @@
+# Settings with real values stay on your computer
+.env
+.env.*
+!.env.example

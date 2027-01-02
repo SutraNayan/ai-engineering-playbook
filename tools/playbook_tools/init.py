@@ -37,7 +37,7 @@ from playbook_tools.compose import Composition, Step, compose
 from playbook_tools.fixed_places import FixedPlace, load_fixed_places
 from playbook_tools.generated import find_root
 from playbook_tools.profiles import (
-    PRODUCT_FLAGS,
+    PROFILE_FLAGS,
     FileSet,
     Folder,
     Profile,
@@ -466,6 +466,18 @@ def _folder_rows(folders: Sequence[Folder]) -> str:
     return "\n".join(f"| `{f.path}/` | {_cell(f.holds)} |" for f in folders)
 
 
+def _library_rows(chosen: Sequence[Profile], size: str) -> str:
+    """The lines of docs/libraries.md: what the chosen profiles bring, each with its checks."""
+    rows = [
+        f"| {', '.join(f'`{name}`' for name in library.names)} | {library.does}"
+        f" | {library.checked_by} | {library.why} | at the start |"
+        for profile in chosen
+        for library in profile.libraries
+        if fits(library.min_size, library.max_size, size)
+    ]
+    return "".join(f"\n{row}" for row in rows)
+
+
 def _code_roots(chosen: Sequence[Profile]) -> str:
     """The `code_roots` list for `.playbook/map.toml`, as a TOML array."""
     return json.dumps(list(dict.fromkeys(r for profile in chosen for r in profile.code_roots)))
@@ -646,6 +658,7 @@ def _values(opts: InitOptions, questions: list[Question], plan: _Plan) -> dict[s
         "quality_rows": rows,
         "trust_statement": trust_statement(questions, comp, opts, rows),
         "code_roots": _code_roots(plan.chosen),
+        "library_rows": _library_rows(plan.chosen, opts.size),
         "lanes": _lanes_block(plan.chosen),
         "folders": _folders(folders),
         "map_list": _map_list(folders),
@@ -679,10 +692,12 @@ def _values(opts: InitOptions, questions: list[Question], plan: _Plan) -> dict[s
 def init_project(opts: InitOptions) -> list[Path]:
     """Make the project in `opts.target`; return the files written.
 
-    Each chosen product turns on its flag (see `PRODUCT_FLAGS`): `web-app` means `screens`.
+    Some profiles turn on a flag (see `PROFILE_FLAGS`): `web-app`, `nextjs`, `astro` and
+    `javascript-site` mean `screens`.
     """
     _check_options(opts)
-    implied = {PRODUCT_FLAGS[p] for p in opts.products if p in PRODUCT_FLAGS}
+    chosen_names = [*opts.languages, *opts.products]
+    implied = {PROFILE_FLAGS[p] for p in chosen_names if p in PROFILE_FLAGS}
     opts = replace(opts, flags=opts.flags | implied)
     check_target(opts.target)
     questions = load_questions(opts.playbook_root / "playbook" / "questions.toml")

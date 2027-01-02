@@ -17,7 +17,7 @@ from test_project_scripts import BASH4_ONLY, BASICS, write_tool
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "update-playbook"
 URL = "https://github.com/SutraNayan/ai-engineering-playbook.git"
-SKILLS = ("start-a-project", "audit-a-project")
+SKILLS = ("start-a-project", "audit-a-project", "set-up-checks")
 NAME = "SutraNayan/ai-engineering-playbook"
 # It behaves like Claude Code 2.1.358 did on 2026-12-30. It installs from its own copy of the
 # marketplace, which only `marketplace update` refreshes. The files in $STATE: `source` (where
@@ -154,6 +154,15 @@ class Computer:
 @pytest.fixture
 def computer(tmp_path: Path) -> Computer:
     return Computer(tmp_path)
+
+
+def test_claude_code_is_found_by_a_path_that_starts_here(computer: Computer) -> None:
+    """A PATH may hold `bin` or `.`: Claude Code is called from another folder."""
+    (computer.home / "bin").symlink_to(computer.home.parent / "bin")
+    computer.env["PATH"] = "bin:/usr/bin:/bin"
+    code, out, err = computer.run()
+    assert (code, err) == (0, "")
+    assert "OK  Claude Code: plugin 1.0.0." in out
 
 
 def test_first_run_installs_everything(computer: Computer) -> None:
@@ -397,7 +406,7 @@ def test_remove_takes_it_all_away(computer: Computer) -> None:
     computer.run()
     code, out, err = computer.run(computer.command, "--remove")
     assert (code, err) == (0, "")
-    assert out.count("OK  Removed") == 4
+    assert out.count("OK  Removed") == 5
     assert [p for p in computer.home.rglob("*") if p.is_file()] == []
     assert list((computer.home / ".agents" / "skills").iterdir()) == []
     assert not (computer.state / "plugin").exists()

@@ -1,0 +1,5 @@
+# What the web tools write and git should not store.
+# Stryker's report (RE-3), Playwright's results and Lighthouse CI's results
+reports/
+test-results/
+.lighthouseci/

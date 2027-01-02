@@ -1,0 +1,1 @@
+# swap tests: one file per adapter, `<name>.test.js`, run against its stand-in on every check and against the real adapter with `node_modules/.bin/vitest run --mode contract-live tests/swap` (see src/adapters/README.md).
