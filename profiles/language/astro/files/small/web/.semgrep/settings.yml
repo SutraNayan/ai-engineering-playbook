@@ -31,4 +31,4 @@ rules:
       one looks like a secret → take PUBLIC_ off its name and read it on the
       server only. If it is meant to be public, ask the owner, then write
       // nosemgrep: no-secret-with-a-public-name above it, with the reason
-    pattern-regex: \bPUBLIC_(?!\w*(PUBLISHABLE|ANON|MAPBOX))\w*(SECRET|PASSWORD|PRIVATE|TOKEN|SERVICE_ROLE|DATABASE|CONNECTION|(OPENAI|ANTHROPIC|CLAUDE|GEMINI|STRIPE|RESEND|SENDGRID|TWILIO|AWS|GITHUB)\w*KEY)\w*
+    pattern-regex: \bPUBLIC_(?!\w*(PUBLISHABLE|ANON|MAPBOX|FIREBASE|MIXPANEL|POSTHOG))\w*(SECRET|PASSWORD|PRIVATE|TOKEN|SERVICE_ROLE|DATABASE|CONNECTION|(OPENAI|ANTHROPIC|CLAUDE|GEMINI|STRIPE|RESEND|SENDGRID|TWILIO|AWS|GITHUB)\w*KEY)\w*

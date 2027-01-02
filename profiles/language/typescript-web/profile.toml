@@ -291,7 +291,7 @@ publisher = "The engineering playbook's own checker, scripts/playbook_check.py, 
 
 [answers.SE-2]
 tool = "semgrep, its default rules and the project's own safety rules (.semgrep/safety.yml)"
-command = "uvx semgrep@1.188.0 scan --config p/default --config .semgrep/safety.yml --error --metrics=off --quiet src"
+command = "uvx semgrep@1.188.0 scan --config p/default --config .semgrep/safety.yml --error --metrics=off --quiet src $(ls index.html 2>/dev/null)"
 workdir = "web"
 publisher = "Semgrep Inc., LGPL-2.1 licence; github.com/semgrep/semgrep; on PyPI since 2020-05-06, latest release 1.188.0 (2026-12-02), about 24 million downloads last month (pypistats.org); the p/default rules come from Semgrep's registry at semgrep.dev; chosen in Maya; checked 2026-12-08"
 

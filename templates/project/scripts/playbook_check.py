@@ -131,7 +131,21 @@ AT_THE_START = "at the start"
 # Words that stand where an answer should be. The first kind is no answer whatever follows it.
 PUT_OFF = re.compile(r"(todo|tbd|fixme|xxx)\b")
 NO_ANSWER = frozenset(
-    {"none", "nothing", "later", "unknown", "n/a", "na", "pending", "undecided", "not sure"}
+    {
+        "no",
+        "none",
+        "to do",
+        "n.a",
+        "nbsp",
+        "nothing",
+        "later",
+        "unknown",
+        "n/a",
+        "na",
+        "pending",
+        "undecided",
+        "not sure",
+    }
     | {"not decided", "not decided yet", "not yet", "no idea", "no good tool", "same", "see above"}
 )
 NO_GOOD_TOOL = re.compile(r"no good tool\b[\s:.,;–—-]*")
@@ -153,7 +167,7 @@ LANGUAGES = {
     "Java": ".java",
     "Kotlin": ".kt .kts",
     "Groovy": ".groovy",
-    "Ruby": ".rb .rake",
+    "Ruby": ".rb .rake .ru",
     "PHP": ".php",
     "C#": ".cs",
     "F#": ".fs .fsx",
@@ -192,6 +206,7 @@ LANGUAGES = {
     "ERB": ".erb",
     "Twig": ".twig",
     "Jinja": ".j2 .jinja .jinja2",
+    "Mako": ".mako",
     "Liquid": ".liquid",
     "Nunjucks": ".njk",
     "Pug": ".pug .jade",
@@ -216,9 +231,23 @@ NOT_CODE = frozenset(
         "csv tsv parquet db sqlite sqlite3 dat bin npy npz pkl pt onnx safetensors gguf h5 "
         "zip gz tgz tar bz2 xz 7z jar war whl dmg apk ipa exe dll so dylib a o pyc class wasm "
         "log bak orig rej patch diff snap map pem crt cer pub p12 keystore sig asc "
-        "puml mmd drawio excalidraw dot gitkeep keep"
+        "puml mmd drawio excalidraw dot gitkeep keep "
+        "enc dev pro resolved stringsdict xctestplan xcfilelist dist stub neon arb meta asset "
+        "prefab unity code-workspace service pid golden stdout stderr old tmp p8 jks pickle "
+        "feather arrow opus m4v br zst patch lnk desktop url webloc"
     ).split()
 )
+# Files without an ending, or with one that says little, that are known by their name.
+KNOWN_BY_NAME = {
+    **dict.fromkeys(("Makefile", "makefile", "GNUmakefile"), "Make"),
+    **dict.fromkeys(("CMakeLists.txt",), "CMake"),
+    **dict.fromkeys(("Rakefile", "Fastfile", "Vagrantfile", "Guardfile", "Capfile"), "Ruby"),
+    **dict.fromkeys(("justfile", "Justfile"), "Just"),
+    **dict.fromkeys(("BUILD", "BUILD.bazel", "WORKSPACE", "WORKSPACE.bazel"), "Bazel"),
+    "Jenkinsfile": "Groovy",
+}
+# Gradle writes these itself.
+WRITTEN_BY_TOOLS = frozenset({"gradlew", "gradlew.bat", "mvnw", "mvnw.cmd"})
 # The program in a script's first line, such as `#!/usr/bin/env python3`.
 FIRST_LINE = re.compile(r"#!\s*(?:\S*/env\s+(?:-S\s+)?)?(?:\S*/)?([A-Za-z]+)")
 STARTED_BY = {
@@ -939,7 +968,7 @@ def same_name(name: str) -> str:
 
 def plain_words(cell: str) -> str:
     """A cell as it reads: without bold, code marks or line breaks, in small letters."""
-    return re.sub(r"<br\s*/?>|[*_`~]", " ", cell).strip().lower()
+    return re.sub(r"<br\s*/?>|&nbsp;|[*_`~]", " ", cell).strip().lower()
 
 
 def is_answer(cell: str) -> bool:
@@ -1118,7 +1147,7 @@ PACKAGE_READERS: dict[str, Callable[[str], set[str]]] = {
 
 
 def package_reader(path: str) -> Callable[[str], set[str]] | None:
-    if REQUIREMENTS.fullmatch(path):
+    if REQUIREMENTS.fullmatch(path) and not path.startswith("docs/"):
         return requirements_names
     return PACKAGE_READERS.get(path.rsplit("/", 1)[-1])
 
@@ -1126,6 +1155,7 @@ def package_reader(path: str) -> Callable[[str], set[str]] | None:
 def loaded_names(text: str) -> set[str]:
     """What a page or script loads from a web address: the package's name, or the address."""
     found: set[str] = set()
+    text = re.sub(r"/\*.*?\*/|(?:^|(?<=\s))//[^\n]*", "", text, flags=re.DOTALL)
     for groups in LOADED.findall(re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)):
         address = next(part for part in groups if part)
         package = PACKAGE_ADDRESS.match(address)
@@ -1170,10 +1200,10 @@ def language_of(path: str, first_line: str = "") -> str | None:
         r"(.+\.)?([Dd]ocker|[Cc]ontainer)file(\..+)?|(docker-)?compose(\..+)?\.ya?ml", name
     ):
         return "Docker"
-    if name in ("Makefile", "makefile", "GNUmakefile") or name.endswith(".mk"):
-        return "Make"
-    if name == "CMakeLists.txt" or name.endswith(".cmake"):
-        return "CMake"
+    if name in KNOWN_BY_NAME:
+        return KNOWN_BY_NAME[name]
+    if name.endswith((".mk", ".cmake")):
+        return "Make" if name.endswith(".mk") else "CMake"
     end = os.path.splitext(name)[1].lower()
     started = FIRST_LINE.match(first_line)
     if end in ("", ".") or end[1:].isdigit():
@@ -1202,7 +1232,7 @@ def own_packages(root: Path, paths: Sequence[str]) -> set[str]:
         if path.rsplit("/", 1)[-1] == "package.json":
             try:
                 name = as_table(json.loads(read_file(root, path))).get("name")
-            except (OSError, ValueError):
+            except (OSError, ValueError, RecursionError):
                 continue  # in_use() reports it.
             if isinstance(name, str):
                 found.add(name)
@@ -1222,11 +1252,10 @@ def names_in(root: Path, path: str, used: InUse) -> set[str]:
         return {name}
     found: set[str] = {name} if COPIED_LIBRARY.fullmatch(name) else set()
     text = ""
-    if (root / path).stat().st_size <= BIGGEST_READ and os.path.splitext(name)[1] not in NOT_CODE:
-        try:
-            text = read_file(root, path)
-        except UnicodeDecodeError:
-            text = ""  # Not text, so nothing in it can be read. Its ending still counts.
+    if os.path.splitext(name)[1].lower() not in NOT_CODE:
+        # Enough of a big file, and as much as can be read of one in another alphabet.
+        with (root / path).open(encoding="utf-8-sig", errors="replace") as file:
+            text = file.read(BIGGEST_READ)
     language = language_of(path, text.partition("\n")[0])
     if language is not None:
         found.add(language)
@@ -1245,7 +1274,9 @@ def in_use(root: Path) -> InUse:
     paths = [
         path
         for path in project_files(root)
-        if path not in KIT_SCRIPTS and not any(matches(path, pattern) for pattern in borrowed)
+        if path not in KIT_SCRIPTS
+        and path.rsplit("/", 1)[-1] not in WRITTEN_BY_TOOLS
+        and not any(matches(path, pattern) for pattern in borrowed)
     ]
     if any(GITHUB_WORKFLOW.fullmatch(path) for path in paths):
         where = [path for path in paths if GITHUB_WORKFLOW.fullmatch(path)]
@@ -1257,13 +1288,17 @@ def in_use(root: Path) -> InUse:
         try:
             names = names_in(root, path, used)
             if REQUIREMENTS.fullmatch(path) or path.endswith("pyproject.toml"):
-                more = included_files(path, read_file(root, path)) - seen
-                for other in sorted(more):
-                    if (root / other).is_file() and not other.startswith("../"):
-                        seen.add(other)
-                        for name in requirements_names(read_file(root, other)):
-                            used.found.setdefault(name, []).append(other)
-        except (OSError, ValueError) as error:
+                more = included_files(path, read_file(root, path))
+                while more:  # One of these can take packages from yet another file.
+                    other = more.pop()
+                    if other in seen or other.startswith("../") or not (root / other).is_file():
+                        continue
+                    seen.add(other)
+                    text = read_file(root, other)
+                    more |= included_files(other, text)
+                    for name in requirements_names(text):
+                        used.found.setdefault(name, []).append(other)
+        except (OSError, ValueError, RecursionError) as error:
             fix = "fix the file, or leave it out with `borrowed` in .playbook/map.toml if it is not"
             used.problems.append(
                 problem(path, f"cannot be read: {error}", f"{fix} your project's own")

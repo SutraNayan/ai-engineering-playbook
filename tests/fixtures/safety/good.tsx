@@ -34,3 +34,15 @@ export const p6 = (el: HTMLElement, x: string) => { el.innerHTML = DOMPurify.san
 
 export const k1 = (passwordResetToken: string) => createHash("sha256").update(passwordResetToken).digest("hex");
 export const k2 = (file: string) => createHash("sha256").update(file).digest("hex");
+export const k3 = (password: string) => bcrypt.hash(password, 12);
+
+export const q10 = (ids: string[]) => { const placeholders = ids.map(() => "?").join(","); return db.query(`select * from leads where id in (${placeholders})`, ids); };
+export const q11 = (n: number) => db.query(`select * from leads where id in (${Array(n).fill("?").join(",")})`, []);
+export const q12 = (page: string) => db.query(`select * from leads limit ${Number(page)}`);
+export const q13 = (n: number) => t.get(`Delete from ${n} baskets`);
+
+export const P7 = ({ x }: { x: string }) => { const clean = DOMPurify.sanitize(x); return <p dangerouslySetInnerHTML={{ __html: clean }} />; };
+export const P8 = ({ x }: { x: string }) => <p dangerouslySetInnerHTML={{ __html: sanitizeHtml(x) }} />;
+export const P9 = ({ x }: { x: string }) => { const clean = sanitizeHtml(x); return <p dangerouslySetInnerHTML={{ __html: clean }} />; };
+
+process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";

@@ -27,6 +27,18 @@ For a site built with [Astro](https://astro.build/). A new project gets a `web/`
 
 **Setup:** `scripts/setup` installs the packages. The first time, it writes `web/package-lock.json`, the list of exact versions: commit it. You need Node.js 22 (22.23.4 or later), 24 (24.16.0 or later) or 26 (26.3.0 or later).
 
+**Structured data for Google** (`set:html` with `JSON.stringify(data)`) is stopped too, because a text inside it can break out. Take the `<` out first, ask the owner, and put it in a small `.astro` file of its own, with the permission at the top:
+
+```astro
+---
+/* eslint-disable astro/no-set-html-directive -- the < is taken out below */
+const data = { name: "Studio" };
+const text = JSON.stringify(data).replace(/</g, "\\u003c");
+---
+
+<script type="application/ld+json" is:inline set:html={text} />
+```
+
 **Two notes in `web/package.json`, under `overrides`:** one lets the accessibility rules work with the newest ESLint. The other asks for repaired versions of three small parts inside Astro that had known security holes on 2027-01-01. Take that one out when Astro brings them itself.
 
 Who makes each tool, since when and how many people use it: `profile.toml`. Looked up on 2027-01-01.

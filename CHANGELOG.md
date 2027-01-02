@@ -8,7 +8,7 @@ Checks for anything you build with, and nothing gets forgotten. The decision is 
 - **A guide of 36 technologies** ([guide](guide/README.md)): what to check, with which tool, who makes it and why. `playbook suggest` reads a project and prints the part it needs.
 - **A new skill, `set-up-checks`,** explains all this in plain words, looks up what the guide doesn't know, sets up what you approve, and proves each check with a planted mistake. Starting a project, looking one over and a stopped check all lead to it.
 - **Four new ready-made sets:** Next.js, Astro, plain HTML, CSS and JavaScript, and a TypeScript back end with Postgres. Each check was tested by planting a mistake, and so was each one in the Python and Vite sets.
-- **Safer TypeScript web apps:** semgrep's rules for TypeScript missed most of the security holes tried on them, such as a visitor's text inside a database question. That set and the new ones now use semgrep's default rules and seven of the playbook's own. They find every one of the 41 unsafe lines in `tests/fixtures/safety`, and stop none of the safe ones. Python now uses the default rules too.
+- **Safer TypeScript web apps:** semgrep's rules for TypeScript missed most of the security holes tried on them, such as a visitor's text inside a database question. That set and the new ones now use semgrep's default rules and seven of the playbook's own. They find every unsafe line in `tests/fixtures/safety`, and stop none of the safe ones. Python now uses the default rules too.
 - When semgrep can't download its rules, it fails without a word. `scripts/check` now says what happened.
 - `update-playbook` also installs the new skill. It finds Claude Code when your PATH names a folder from where you are.
 

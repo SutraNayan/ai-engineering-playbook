@@ -53,3 +53,6 @@ export const k3 = (user: User, salt: string) => createHash("sha256").update(salt
 export const s1 = new https.Agent({ rejectUnauthorized: false }); // safe-connection-switched-off
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"; // safe-connection-switched-off
 export const s3 = (o: https.AgentOptions) => { o.rejectUnauthorized = false; }; // safe-connection-switched-off
+export const k4 = (password: string) => hash("sha256", password); // password-kept-with-a-fast-hash
+export const k5 = (pw: string) => createHash("sha256").update(pw).digest("hex"); // password-kept-with-a-fast-hash
+export const p10 = (el: HTMLElement, x: string) => el.setHTMLUnsafe(x); // text-shown-as-page-code

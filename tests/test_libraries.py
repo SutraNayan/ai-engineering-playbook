@@ -82,7 +82,18 @@ def test_a_short_answer_is_an_answer(tmp_path: Path, answer: str) -> None:
 @pytest.mark.parametrize(
     "empty",
     ["", "?", "??", "-", "—", "...", "<br>", "TODO", "tbd", "**TODO**", "TODO: decide", "none"]
-    + ["Nothing", "later", "not decided yet", "Not sure.", "No good tool", "`no good tool`."]
+    + [
+        "Nothing",
+        "later",
+        "no",
+        "to do",
+        "n.a.",
+        "&nbsp;",
+        "not decided yet",
+        "Not sure.",
+        "No good tool",
+        "`no good tool`.",
+    ]
     + ["No good tool: todo", "**No good tool:** later"],
 )
 def test_an_empty_answer_is_not_an_answer(tmp_path: Path, empty: str) -> None:
@@ -299,6 +310,10 @@ def test_more_package_files_it_cannot_read_must_be_named(tmp_path: Path, name: s
         ("docs/index.html", "", "HTML"),
         ("docs/app.js", "", "JavaScript"),
         ("play.brainfog", "", ".brainfog"),
+        ("config.ru", "", "Ruby"),
+        ("Fastfile", "", "Ruby"),
+        ("justfile", "", "Just"),
+        ("BUILD.bazel", "", "Bazel"),
     ],
 )
 def test_every_language_is_noticed(tmp_path: Path, name: str, text: str, language: str) -> None:
@@ -348,6 +363,37 @@ def test_documents_settings_and_pictures_are_not_languages(tmp_path: Path) -> No
 )
 def test_a_library_from_a_web_address_is_noticed(tmp_path: Path, code: str, name: str) -> None:
     assert found(tmp_path, {"index.html": f"{code}\n"}) == {"HTML", name}
+
+
+def test_a_page_in_another_alphabet_is_still_read(tmp_path: Path) -> None:
+    page = '<p>caf\xe9</p><script src="https://js.stripe.com/v3/"></script>'
+    (tmp_path / "index.html").write_bytes(page.encode("latin-1"))
+    assert set(checker.in_use(tmp_path).found) == {"HTML", "js.stripe.com"}
+
+
+def test_an_address_in_a_comment_is_not_a_library(tmp_path: Path) -> None:
+    code = '// adapted from "https://example.com/a"\n/* from "https://x.test/b" */\nlet a = 1;\n'
+    assert found(tmp_path, {"app.js": code}) == {"JavaScript"}
+
+
+def test_what_common_tools_write_does_not_stop_anybody(tmp_path: Path) -> None:
+    names = (
+        "gradlew gradlew.bat app/proguard-rules.pro config/credentials.yml.enc Procfile.dev "
+        "Package.resolved phpunit.xml.dist phpstan.neon lib/l10n/app_en.arb a.code-workspace"
+    )
+    files = {name: "#!/bin/sh\n" if name == "gradlew" else "x" for name in names.split()}
+    assert found(tmp_path, files) == set[str]()
+
+
+def test_requirements_that_lead_to_others_are_followed_to_the_end(tmp_path: Path) -> None:
+    files = {"requirements.txt": "-r dev.txt\n", "dev.txt": "-r more.txt\na\n", "more.txt": "b\n"}
+    assert found(tmp_path, files) == {"a", "b"}
+    assert found(tmp_path / "x", {"docs/requirements/login.txt": "The user logs in"}) == set[str]()
+
+
+def test_a_package_file_made_to_be_hard_does_not_crash_it(tmp_path: Path) -> None:
+    write(tmp_path, "package.json", "[" * 200_000)
+    assert "package.json: cannot be read" in libraries(tmp_path)[1]
 
 
 def test_what_a_page_only_links_to_is_not_a_library(tmp_path: Path) -> None:

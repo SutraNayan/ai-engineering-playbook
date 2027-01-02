@@ -4,8 +4,8 @@
 #
 # What they can't see: a text that is put together in one place and used in another, a
 # password scrambled in two steps, and code loaded while the program runs. A reviewer looks
-# for those. A name in capitals, such as COLUMNS, counts as a fixed text: never put a
-# visitor's text in one.
+# for those, and for jQuery's .html(). A name in capitals, such as COLUMNS, and a name like
+# placeholders count as a fixed text: never put a visitor's text in one.
 rules:
   - id: text-in-a-database-question
     languages: [javascript, typescript]
@@ -22,7 +22,7 @@ rules:
           - pattern: "$CALL({..., sql: $SQL, ...}, ...)"
       - metavariable-regex:
           metavariable: $CALL
-          regex: (?s).*\.\s*(query|execute|exec|run|all|each|get|prepare|raw|unsafe|\$queryRawUnsafe|\$executeRawUnsafe)\s*(<.*>)?$
+          regex: (?s)^(?!(t|i18n|intl)\.).*\.\s*(query|execute|exec|run|all|each|get|prepare|raw|unsafe|\$queryRawUnsafe|\$executeRawUnsafe)\s*(<.*>)?$
       - metavariable-regex:
           metavariable: $SQL
           regex: (?is)^["'`(\s]*(select\s.*\sfrom|insert\s+into|update\s.*\sset|delete\s+from|(create|alter|drop)\s+(table|index|view|role|database|schema)|with\s.*\sas)\s
@@ -34,16 +34,18 @@ rules:
                 - pattern-not: '"..." + "..."'
             - patterns:
                 - pattern: "`...${$VALUE}...`"
-                # Not a name in capitals, nor a list of places for values: ?, ? or $1, $2.
+                # Not a name in capitals, a number, nor places for values: ?, ? or $1, $2.
                 - metavariable-regex:
                     metavariable: $VALUE
-                    regex: (?s)^(?![A-Z][A-Z0-9_]*$)(?!\w+\s*\+\s*\d+$)(?!\w+\.map\(\s*\([\w\s,]*\)\s*=>\s*["'`](\?|\$\$\{\w+(\s*\+\s*\d+)?\})["'`]\s*\)\.join\(["'`][,\s]*["'`]\)$)
+                    regex: (?s)^(?![A-Z][A-Z0-9_]*$)(?!(placeholders?|places|params)$)(?!(Number|parseInt|Math\.\w+)\(.*\)$)(?!(new\s+)?Array\(.*\)\.fill\(["']\?["']\)\.join\(["'`][,\s]*["'`]\)$)(?!\w+\s*\+\s*\d+$)(?!\w+\.map\(\s*\([\w\s,]*\)\s*=>\s*["'`](\?|\$\$\{\w+(\s*\+\s*\d+)?\})["'`]\s*\)\.join\(["'`][,\s]*["'`]\)$)
   - id: text-run-as-a-command
     languages: [javascript, typescript]
     severity: HIGH
     message: >-
       SE-2: a text is run as a command on the computer, so a visitor can run their own →
-      use execFile with a fixed program and a list of values, or don't run a program at all
+      use execFile with a fixed program and a list of values, or don't run a program at all. Really safe?
+      Ask the owner, then write // nosemgrep: text-run-as-a-command above it, with
+      the reason
     pattern-either:
       - patterns:
           - pattern-either:
@@ -115,7 +117,9 @@ rules:
     languages: [javascript, typescript]
     severity: HIGH
     message: >-
-      SE-2: a text is run as code → find another way; almost nothing needs this
+      SE-2: a text is run as code → find another way; almost nothing needs this. Really safe?
+      Ask the owner, then write // nosemgrep: text-run-as-code above it, with
+      the reason
     pattern-either:
       - patterns:
           - pattern-either:
@@ -157,14 +161,21 @@ rules:
           - pattern: $ELEMENT.outerHTML = $HTML
           - pattern: $ELEMENT.srcdoc = $HTML
           - pattern: $ELEMENT.insertAdjacentHTML($WHERE, $HTML)
+          - pattern: $ELEMENT.setHTMLUnsafe($HTML, ...)
           - pattern: $RANGE.createContextualFragment($HTML)
           - pattern: document.write($HTML)
           - pattern: document.writeln($HTML)
           - pattern: <$TAG ... srcDoc={$HTML} ... />
       # Not a text that was cleaned first, nor structured data without its <.
+      - pattern-not-inside: |
+          const $HTML = $CLEANER.sanitize(...);
+          ...
+      - pattern-not-inside: |
+          const $HTML = sanitizeHtml(...);
+          ...
       - metavariable-regex:
           metavariable: $HTML
-          regex: (?s)^(?!\w+\.sanitize\(.*\)$)(?!JSON\.stringify\(.*\)\.replace(All)?\(\s*(/</g|["']<["'])\s*,\s*["'][^"']*["']\s*\)$)
+          regex: (?s)^(?!(\w+\.sanitize|sanitizeHtml)\(.*\)$)(?!JSON\.stringify\(.*\)\.replace(All)?\(\s*(/</g|["']<["'])\s*,\s*["'][^"']*["']\s*\)$)
       - metavariable-pattern:
           metavariable: $HTML
           patterns:
@@ -175,38 +186,54 @@ rules:
     severity: HIGH
     message: >-
       SE-2: a password is scrambled in a way that is quick to guess → use scrypt from
-      node:crypto, with a new salt for each person
+      node:crypto, with a new salt for each person. Not a password?
+      Ask the owner, then write // nosemgrep: password-kept-with-a-fast-hash above it, with
+      the reason
     patterns:
-      - pattern: $HASH.update($PASSWORD, ...)
+      - pattern-either:
+          - patterns:
+              - pattern: $HASH.update($PASSWORD, ...)
+              - metavariable-pattern:
+                  metavariable: $HASH
+                  pattern-either:
+                    - pattern: createHash(...)
+                    - pattern: $CRYPTO.createHash(...)
+          - patterns:
+              - pattern-either:
+                  - pattern: hash($KIND, $PASSWORD, ...)
+                  - pattern: $CRYPTO.hash($KIND, $PASSWORD, ...)
+              - metavariable-regex:
+                  metavariable: $KIND
+                  regex: (?i)^["'](md5|sha)
       - metavariable-regex:
           metavariable: $PASSWORD
-          regex: (?is)^(?!.*(token|reset|code)).*(password|passphrase|passwd|pwd)
-      - metavariable-pattern:
-          metavariable: $HASH
-          pattern-either:
-            - pattern: createHash(...)
-            - pattern: $CRYPTO.createHash(...)
+          regex: (?is)^(?!.*(token|reset|code)).*(password|passphrase|passwd|pwd|\b(pass|pw)\b)
   - id: safe-connection-switched-off
     languages: [javascript, typescript]
     severity: HIGH
     message: >-
       SE-2: this talks to a server without checking who it is → take this out; if the server
-      has its own certificate, give that in ca
+      has its own certificate, give that in ca. Really safe?
+      Ask the owner, then write // nosemgrep: safe-connection-switched-off above it, with
+      the reason
     pattern-either:
       - pattern: "{..., rejectUnauthorized: false, ...}"
       - pattern: $OPTIONS.rejectUnauthorized = false
-      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = $VALUE
-      - pattern: process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = $VALUE
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = 0
+      - pattern: process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = '0'
   - id: script-inside-a-page
     languages: [regex]
     severity: HIGH
     message: >-
       SE-2: the checks can't read code that is written inside an HTML page → put it in a .js
       file and load that with <script type="module" src="...">
-    pattern-either:
-      - pattern-regex: (?i)<script(?![^>]*\ssrc\s*=)(?![^>]*\stype\s*=\s*["']?(application/(ld\+)?json|importmap|speculationrules))[^>]*>\s*[^<\s]
-      - pattern-regex: (?i)<[a-z][^>]*\son[a-z]+\s*=\s*["'][^"']
-      - pattern-regex: (?i)\shref\s*=\s*["']\s*javascript:\s*[^"'\s]
+    patterns:
+      - pattern-not-regex: (?s)<!--.*?-->
+      - pattern-either:
+          - pattern-regex: (?i)<script(?![^>]*\ssrc\s*=)(?![^>]*\stype\s*=\s*["']?(application/(ld\+)?json|importmap|speculationrules|text/(plain|template|html)))[^>]*>\s*[^<\s]
+          - pattern-regex: (?i)<[a-z][^>]*\son[a-z]+\s*=\s*["'][^"']
+          - pattern-regex: (?i)\shref\s*=\s*["']\s*javascript:\s*[^"'\s]
     paths:
       include:
         - "*.html"

@@ -515,6 +515,12 @@ WEB_APP = (
         {"web/src/styles/zz.css": "h2 {\n  color: #f00;\n}\n"},
     ),
     Mistake(
+        "SE-2",
+        "code written inside the page, where the checks can't read it",
+        "script-inside-a-page",
+        swaps=((HOME, "</h1>", "</h1>\n      <script>document.write(location.hash);</script>"),),
+    ),
+    Mistake(
         "RE-4",
         "a home page without its heading",
         "the home screen opens",
@@ -703,7 +709,7 @@ PYTHON = (
         "SE-3",
         "a package with known holes",
         "jinja2",
-        command=("uv", "pip", "install", "jinja2==2.10"),
+        command=("uv", "pip", "install", "--python", ".venv/bin/python", "jinja2==2.10"),
     ),
 )
 

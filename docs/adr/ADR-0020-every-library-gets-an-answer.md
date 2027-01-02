@@ -16,7 +16,7 @@ Nobody can build a tested set for every technology. But everybody can be told th
 
 ## Decision
 Option 1.
-- Each project lists what it uses, what checks it and why, in `docs/libraries.md`. `scripts/check` compares the list with the project's package files and with how its files end, and stops at a name that isn't there (EN-8, for small projects too). It knows what is *not* code, such as documents and pictures. Anything else it doesn't recognise must be named, so a new kind of file can't slip by.
+- Each project lists what it uses, what checks it and why, in `docs/libraries.md`. `scripts/check` compares the list with the project's package files and with how its files end, and stops at a name that isn't there (EN-8, for small projects too). It knows what is *not* code, such as documents and pictures. A file with any other ending must be named, so a new language can't slip by because nobody thought of it.
 - "No good tool" is an answer, with what is done instead. So is "it needs no check of its own". Silence is not.
 - The guide is data (`guide/*.toml`), with the maker, the official page and the date for each tool. It says what was tested, what was tried and what was only looked up. Nothing is installed from it without the owner's yes.
 - Four new sets: Next.js, Astro, plain HTML, CSS and JavaScript, and a TypeScript back end with Postgres. Each check is proven with a planted mistake (`tests/sample_mistakes.py`).
