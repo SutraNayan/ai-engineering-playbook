@@ -26,7 +26,8 @@ Choices made while building, for the owner to change:
 
 ## Checks
 
-- `scripts/check --base origin/main` and the slow sample tests: see the end of this section for the commit they passed on.
+- `scripts/check --base origin/main`: passed on `9614155`, 1,486 tests, none skipped. Only this record has changed since.
+- The 50 slow sample tests, which build twelve projects: passed on `9614155`.
 - Every check of every ready-made set was proven with a planted mistake (`tests/sample_mistakes.py`).
 - The swap tests of the Postgres example also passed against a real Postgres, started for that and stopped again.
 - A Go server and a Vue site were started from blank, and the guide's advice was tried on them with planted mistakes.
