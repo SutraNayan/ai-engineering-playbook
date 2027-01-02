@@ -10,7 +10,7 @@
 # git repo's root.
 rules:
   - id: settings-read-in-one-place
-    languages: [typescript]
+    languages: [javascript, typescript]
     severity: HIGH
     message: >-
       SE-7: this code reads an environment variable outside settings.ts →
@@ -22,9 +22,11 @@ rules:
       exclude:
         - "**/src/settings.ts"
   - id: no-secret-with-a-public-name
-    languages: [typescript]
+    languages: [javascript, typescript]
     severity: HIGH
     message: >-
       SE-7: a name that starts with NEXT_PUBLIC_ is sent to every visitor's browser, and this
-      one looks like a secret → take NEXT_PUBLIC_ off its name and read it on the server only
-    pattern-regex: NEXT_PUBLIC_\w*(SECRET|PASSWORD|PRIVATE|TOKEN|SERVICE_ROLE)\w*
+      one looks like a secret → take NEXT_PUBLIC_ off its name and read it on the
+      server only. If it is meant to be public, ask the owner, then write
+      // nosemgrep: no-secret-with-a-public-name above it, with the reason
+    pattern-regex: NEXT_PUBLIC_(?!\w*(PUBLISHABLE|ANON|MAPBOX))\w*(SECRET|PASSWORD|PRIVATE|TOKEN|SERVICE_ROLE|DATABASE|CONNECTION|(OPENAI|ANTHROPIC|CLAUDE|GEMINI|STRIPE|RESEND|SENDGRID|TWILIO|AWS|GITHUB)\w*KEY)\w*

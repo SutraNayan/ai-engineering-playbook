@@ -80,6 +80,8 @@ SAMPLES = (
     ),
     # A web app on its own.
     Sample("full-web", "Studio Site", "full", ("typescript-web",), ("web-app",), ("screens",)),
+    # A Python service on its own.
+    Sample("full-python", "Orders App", "full", ("python-service",), (), ()),
     # The sets of release 1.5.0, each in both sizes.
     Sample("small-nextjs", "Lead Notes", "small", ("nextjs",), (), ()),
     Sample("full-nextjs", "Studio Site", "full", ("nextjs",), (), ()),
@@ -362,12 +364,18 @@ EXTRA_FILES = {
 
 def one_check(project: Path, qid: str, tool: str = "") -> subprocess.CompletedProcess[str]:
     """Run one check's command from .playbook/checks.tsv in its folder, as scripts/check does.
-    Without a tool, the question has one check."""
+    Without a tool, run every check of the question until one fails."""
+    passed: list[subprocess.CompletedProcess[str]] = []
     text = (project / ".playbook" / "checks.tsv").read_text(encoding="utf-8")
     for line in text.splitlines():
         fields = line.split("\t")
         if fields[0] == qid and tool in ("", fields[1]):
-            return run(project / fields[3], "bash", "-c", fields[4])
+            done = run(project / fields[3], "bash", "-c", fields[4])
+            if tool or done.returncode != 0:
+                return done
+            passed.append(done)
+    if passed:
+        return passed[-1]
     raise AssertionError(f"no {qid} {tool} line in checks.tsv")
 
 
@@ -414,7 +422,7 @@ def assert_bent_run_fails(
     )
 
 
-# --- The sets of release 1.5.0: one planted mistake for every check ---
+# --- Every ready-made set: one planted mistake for every check ---
 
 
 @pytest.mark.slow
@@ -439,8 +447,12 @@ LOG_LINK = re.compile(r"\| \[output\]\((?P<log>[^)]+)\) \|$")
 
 
 def new_checks_for(sample: Sample) -> tuple[str, ...]:
-    """The new checks a sample runs: small projects get only SE-7 (settings in one place)."""
-    return NEW_CHECKS if sample.size == "full" else ("SE-7",)
+    """The new checks a sample runs: small projects get only SE-7 (settings in one place).
+    A plain JavaScript page has no settings to read, so its set has no SE-7 check."""
+    checks = NEW_CHECKS if sample.size == "full" else ("SE-7",)
+    if sample.languages == ("javascript-site",):
+        return tuple(qid for qid in checks if qid != "SE-7")
+    return checks
 
 
 @pytest.mark.slow

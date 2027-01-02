@@ -4,6 +4,8 @@ For a back end: what runs on a server, answers other programs and keeps the data
 
 **It chooses no web framework.** It starts with Node.js's own server. If you choose Hono, Fastify, Express or another one, it goes in `src/api`, and the `set-up-checks` skill says what checks it.
 
+It can stand next to one of the web sets, but not next to the Python set: both put their code in `server/`.
+
 | Question | The tool, in plain words | Who makes it | Pass mark | What it can't see |
 |---|---|---|---|---|
 | CQ-1 Style and formatting | Prettier lays out the code. ESLint finds common mistakes | Prettier team; ESLint team | No problems, not even a warning | None |
@@ -16,7 +18,7 @@ For a back end: what runs on a server, answers other programs and keeps the data
 | RE-2 Tests run, and cover enough | Vitest runs the tests. They call the server's addresses, and ask a real Postgres that lives in memory (PGlite), with every change in `migrations/` made | Vitest team; Electric, a database company | At least 80% of lines | Two people changing the same thing at once: PGlite takes one question at a time. `main.ts` is not counted; the speed check runs it |
 | RE-3 The tests notice wrong code | Stryker makes small mistakes in the rules on purpose, and looks whether a test fails | Stryker Mutator team | At least 60% noticed | Runs weekly and before a release, because it is slow |
 | RE-6 Each adapter has a stand-in | The playbook's own checker: fails if an adapter has no stand-in or no swap tests | The playbook | Nothing missing | The real service is tried only when you ask for it |
-| SE-2 Unsafe code and database changes | semgrep, with its default rules and six of the project's own (`.semgrep/safety.yml`): a visitor's text in a database question, run as a command, run as code or shown as page code, a badly kept password, and a connection that checks nothing. Squawk stops a database change that would lock people out or lose data | Semgrep Inc.; the playbook; the Squawk team | Nothing found | A text put together in one place and used in another, and **who may see or change what**. A reviewer looks at both |
+| SE-2 Unsafe code and database changes | semgrep, with its default rules and seven of the project's own (`.semgrep/safety.yml`): a visitor's text in a database question, run as a command, run as code or shown as page code, a badly kept password, and a connection that checks nothing. Squawk stops a database change that would lock people out or lose data | Semgrep Inc.; the playbook; the Squawk team | Nothing found | A text put together in one place and used in another, a password scrambled in two steps, and a visitor's text in a name written in CAPITALS, and **who may see or change what**. A reviewer looks at both |
 | SE-7 Settings in one place | semgrep, with a rule of the project's own: settings are read in one file | Semgrep Inc. | Nothing found | A read that renames on the way |
 | SE-3 Packages with known holes | npm audit | npm (GitHub) | In what the server uses: none at all. In the tools: none that are high or critical | Holes nobody has reported yet |
 | PE-1 It is fast | autocannon calls each address in `speed.json` for five seconds, as ten visitors at once | Matteo Collina, a Node.js developer | 39 of 40 answers within 0.2 s, and no errors | Your real server and real data. Add a line to `speed.json` for each address people wait for |

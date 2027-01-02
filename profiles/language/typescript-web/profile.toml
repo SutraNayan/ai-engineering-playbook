@@ -80,7 +80,7 @@
 #   https://stryker-mutator.io/docs/General/faq/.
 # - semgrep 1.188.0: as in python-service. SE-2 used
 #   the 74 rules of p/typescript until 2027-01-01, when they missed most of the holes tried on
-#   them. It now uses the wide default set (p/default) and six rules of the project's own, in
+#   them. It now uses the wide default set (p/default) and seven rules of the project's own, in
 #   web/.semgrep/safety.yml, which caught all of them. The SE-7 rule's
 #   syntax is confirmed in a comment at the top of web/.semgrep/settings.yml
 #   (2026-12-27).

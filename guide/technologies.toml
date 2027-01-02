@@ -77,6 +77,11 @@ question = "SE-2"
 tool = "semgrep"
 why = "Finds common unsafe patterns"
 
+[[technology.check]]
+question = "SE-3"
+tool = "npm audit"
+why = "Finds packages with known security holes"
+
 [[technology]]
 name = "Python"
 area = "Languages"
@@ -180,6 +185,11 @@ question = "AC-1"
 tool = "axe"
 why = "Finds common problems for people with disabilities"
 
+[[technology.check]]
+question = "SE-3"
+tool = "npm audit"
+why = "Finds packages with known security holes"
+
 [[technology]]
 name = "Next.js"
 area = "Front end"
@@ -214,6 +224,11 @@ question = "PE-1"
 tool = "Lighthouse"
 why = "Catches slow pages"
 
+[[technology.check]]
+question = "SE-3"
+tool = "npm audit"
+why = "Finds packages with known security holes"
+
 [[technology]]
 name = "Astro"
 area = "Front end"
@@ -241,6 +256,11 @@ why = "Clicks through the built site"
 question = "PE-1"
 tool = "Lighthouse"
 why = "Catches slow pages"
+
+[[technology.check]]
+question = "SE-3"
+tool = "npm audit"
+why = "Finds packages with known security holes"
 
 [[technology]]
 name = "Vue"
@@ -276,6 +296,11 @@ question = "AC-1"
 tool = "axe"
 why = "Finds common problems for people with disabilities"
 
+[[technology.check]]
+question = "SE-3"
+tool = "npm audit"
+why = "Finds packages with known security holes"
+
 [[technology]]
 name = "Nuxt"
 area = "Front end"
@@ -303,6 +328,11 @@ why = "Reads the .vue files"
 question = "RE-4"
 tool = "Playwright"
 why = "Clicks through the screens in a real browser"
+
+[[technology.check]]
+question = "SE-3"
+tool = "npm audit"
+why = "Finds packages with known security holes"
 
 [[technology]]
 name = "Svelte"
@@ -332,6 +362,11 @@ question = "RE-4"
 tool = "Playwright"
 why = "Clicks through the screens in a real browser"
 
+[[technology.check]]
+question = "SE-3"
+tool = "npm audit"
+why = "Finds packages with known security holes"
+
 [[technology]]
 name = "Angular"
 area = "Front end"
@@ -359,6 +394,11 @@ why = "Clicks through the screens in a real browser"
 question = "AC-1"
 tool = "axe"
 why = "Finds common problems for people with disabilities"
+
+[[technology.check]]
+question = "SE-3"
+tool = "npm audit"
+why = "Finds packages with known security holes"
 
 [[technology]]
 name = "Tailwind"
@@ -397,6 +437,11 @@ question = "PE-1"
 tool = "autocannon"
 why = "Measures how fast the server answers when it is busy"
 
+[[technology.check]]
+question = "SE-3"
+tool = "npm audit"
+why = "Finds packages with known security holes"
+
 [[technology]]
 name = "Fastify"
 area = "Back end"
@@ -420,6 +465,11 @@ question = "PE-1"
 tool = "autocannon"
 why = "Measures how fast the server answers when it is busy"
 
+[[technology.check]]
+question = "SE-3"
+tool = "npm audit"
+why = "Finds packages with known security holes"
+
 [[technology]]
 name = "Hono"
 area = "Back end"
@@ -442,6 +492,11 @@ why = "Finds common unsafe patterns"
 question = "PE-1"
 tool = "autocannon"
 why = "Measures how fast the server answers when it is busy"
+
+[[technology.check]]
+question = "SE-3"
+tool = "npm audit"
+why = "Finds packages with known security holes"
 
 [[technology]]
 name = "NestJS"
@@ -471,11 +526,16 @@ question = "PE-1"
 tool = "autocannon"
 why = "Measures how fast the server answers when it is busy"
 
+[[technology.check]]
+question = "SE-3"
+tool = "npm audit"
+why = "Finds packages with known security holes"
+
 [[technology]]
 name = "FastAPI"
 area = "Back end"
 found_by = ["fastapi"]
-ready = "python-service"
+ready = ""
 link = "https://fastapi.tiangolo.com/tutorial/testing/"
 looked_up = "2027-01-01"
 
@@ -521,7 +581,7 @@ why = "Has a rule set just for Django"
 name = "Flask"
 area = "Back end"
 found_by = ["flask"]
-ready = "python-service"
+ready = ""
 link = "https://flask.palletsprojects.com/en/stable/testing/"
 looked_up = "2027-01-01"
 
@@ -847,15 +907,15 @@ why = "Has a small rule set for Docker files"
 [[technology]]
 name = "GitHub Actions"
 area = "Around it"
-found_by = ["actions"]
-ready = "common"
+found_by = ["GitHub Actions"]
+ready = ""
 link = "https://docs.zizmor.sh/"
 looked_up = "2027-01-01"
 
 [[technology.check]]
 question = "SE-6"
 tool = "The playbook's own checks"
-why = "Every outside step is pinned to one exact version"
+why = "Comes with every project: every outside step is pinned to one exact version"
 
 [[technology.check]]
 question = "SE-2"

@@ -55,6 +55,7 @@ Work on a branch. Adding a package is a careful change.
 - **A project made with the playbook:** `<playbook>/playbook/02-process.md`, step 5, says where each part goes. Use exact versions.
 - **Any other project:** add each check to the command the project already uses for its tests, and to its workflow on GitHub if it has one.
 - **Both:** add a line for each one to `docs/libraries.md`, with today's date. Names go in backticks, written as in the package file. If the file is missing, start from `<playbook>/templates/project/docs/libraries.md.tmpl` and take out the `$library_rows` at the end.
+- **No `scripts/check` in the project?** Then nothing stops when somebody adds a library and forgets the list. Take the sentence about `scripts/check` out of the list, and offer the owner the reminder: copy `<playbook>/templates/project/scripts/playbook_check.py` to `scripts/`, and add `python3 scripts/playbook_check.py libraries` (Python 3.11 or later) to the command the project uses for its tests. If they say no, tell them that the list is only as good as their memory.
 
 ## 5. Prove that each one works
 

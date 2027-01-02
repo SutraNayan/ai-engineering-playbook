@@ -16,6 +16,16 @@ const settingsReads = [
     "SE-7: read it in src/settings.ts (loadSettings) and pass the value in",
 }));
 
+// A visitor's text that runs as code in someone else's browser (SE-2). A fixed text is fine.
+const textAsPageCode = [
+  "AssignmentExpression[left.property.name=/^(innerHTML|outerHTML|srcdoc)$/]:not([right.type='Literal'])",
+  "CallExpression[callee.property.name=/^(insertAdjacentHTML|createContextualFragment)$/]",
+  "CallExpression[callee.object.name='document'][callee.property.name=/^write(ln)?$/]",
+].map((selector) => ({
+  selector,
+  message: "SE-2: a text goes into the page as code; use textContent instead",
+}));
+
 export default defineConfig([
   // What Astro writes itself.
   globalIgnores(["dist/", ".astro/", "coverage/"]),
@@ -27,11 +37,26 @@ export default defineConfig([
     extends: [js.configs.recommended, tseslint.configs.recommended],
   },
   {
+    // The <script> parts of .astro files, which run in the visitor's browser.
+    files: ["**/*.astro/*.{js,ts}"],
+    rules: {
+      "no-eval": "error",
+      "no-implied-eval": "error",
+      "no-new-func": "error",
+      "no-restricted-syntax": ["error", ...settingsReads, ...textAsPageCode],
+    },
+  },
+  {
     files: ["**/*.astro"],
     rules: {
       // A visitor's text shown as page code can run in someone else's browser.
       "astro/no-set-html-directive": "error",
-      "no-restricted-syntax": ["error", ...settingsReads],
+      "no-eval": "error",
+      "no-restricted-syntax": [
+        "error",
+        ...settingsReads,
+        ...textAsPageCode,
+      ],
     },
   },
 ]);

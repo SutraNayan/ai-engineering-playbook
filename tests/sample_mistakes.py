@@ -1,4 +1,4 @@
-"""One planted mistake for every check of the ready-made sets made in release 1.5.0.
+"""One planted mistake for every check of every ready-made set.
 
 A check that never fails proves nothing. Each `Mistake` is written into a built sample, the
 check that should see it is run on its own, and the files are put back. `test_samples.py`
@@ -505,6 +505,36 @@ TYPESCRIPT_WEB = (
 )
 
 
+HOME = "web/index.html"
+# The web-app set goes on top of typescript-web: its checks open the page that Vite builds.
+WEB_APP = (
+    Mistake(
+        "CQ-1",
+        "a colour outside the design",
+        "color-no-hex",
+        {"web/src/styles/zz.css": "h2 {\n  color: #f00;\n}\n"},
+    ),
+    Mistake(
+        "RE-4",
+        "a home page without its heading",
+        "the home screen opens",
+        swaps=((HOME, "<h1>", "<p>"), (HOME, "</h1>", "</p>")),
+    ),
+    Mistake(
+        "AC-1",
+        "a picture nobody described",
+        "image-alt",
+        swaps=((HOME, "</h1>", '</h1>\n      <img src="a.png" width="9" height="9" />'),),
+    ),
+    Mistake(
+        "PE-1",
+        "a page that sends far too much",
+        "resource-summary",
+        {"web/src/main.ts": f'console.log("{noise(400)}".charAt(Date.now() % 9));\n'},
+    ),
+)
+
+
 def on_a_server(mistake: Mistake) -> Mistake:
     """The same mistake in `server/`, where an import names the file with its ending."""
 
@@ -577,12 +607,113 @@ SERVICE = (
     ),
 )
 
+PY = "server/orders_app"
+IMPORT_TOTAL = "from orders_app.core.price import total\n\n\ndef test_total() -> None:\n"
+MANY_PYTHON_PATHS = "".join(f"    if n == {i}:\n        return {i * 2}\n" for i in range(12))
+PYTHON = (
+    Mistake(
+        "CQ-1",
+        "a value that is never used",
+        "F841",
+        {f"{PY}/core/unused.py": "def unused() -> None:\n    forgotten = 1\n"},
+    ),
+    Mistake(
+        "CQ-2",
+        "a name that breaks the standard",
+        "N802",
+        {f"{PY}/core/names.py": "def BadName() -> None:\n    return None\n"},
+    ),
+    Mistake(
+        "CQ-3",
+        "a text where a number belongs",
+        "reportAssignmentType",
+        {f"{PY}/core/price.py": 'price: int = "1"\n'},
+    ),
+    Mistake(
+        "CQ-4",
+        "a function with too many paths",
+        "C901",
+        {f"{PY}/core/many.py": f"def many(n: int) -> int:\n{MANY_PYTHON_PATHS}    return 0\n"},
+    ),
+    Mistake(
+        "CQ-6",
+        "a rule that needs an adapter",
+        "orders_app.core.out -> orders_app.adapters",
+        {f"{PY}/core/out.py": "from orders_app import adapters\n\nUSED = adapters\n"},
+    ),
+    Mistake(
+        "CQ-8",
+        "a file that reaches inside another part",
+        "orders_app.core.pipeline -> orders_app.core.scoring.rules",
+        {
+            f"{PY}/core/scoring/__init__.py": "",
+            f"{PY}/core/scoring/rules.py": "WEIGHT = 1\n",
+            f"{PY}/core/pipeline/__init__.py": "from orders_app.core.scoring.rules import WEIGHT"
+            "\n\nUSED = WEIGHT\n",
+        },
+    ),
+    Mistake(
+        "CQ-9",
+        "a rule that uses an outside package",
+        "orders_app.core.geo -> requests",
+        {f"{PY}/core/geo.py": "from requests import get\n\nFETCH = get\n"},
+    ),
+    Mistake(
+        "RE-2",
+        "a rule that gives the wrong answer",
+        "1 failed",
+        {
+            f"{PY}/core/price.py": "def total(a: int, b: int) -> int:\n    return a - b\n",
+            "server/tests/test_price.py": f"{IMPORT_TOTAL}    assert total(1, 2) == 3\n",
+        },
+    ),
+    Mistake(
+        "RE-3",
+        "a rule whose test notices nothing",
+        "mutation score",
+        {
+            f"{PY}/core/price.py": "def total(a: int, b: int) -> int:\n    return a + b * 2\n",
+            "server/tests/test_price.py": IMPORT_TOTAL
+            + "    assert isinstance(total(1, 2), int)\n",
+        },
+    ),
+    Mistake(
+        "RE-6",
+        "an adapter without a stand-in",
+        "adapter maps has no stand-in",
+        {f"{PY}/adapters/maps/live.py": "PLACE = 1\n"},
+    ),
+    Mistake(
+        "SE-2",
+        "a visitor's text in a database question",
+        "sqlalchemy-execute-raw-query",
+        {
+            f"{PY}/adapters/leads/live.py": "def find(database, name):\n"
+            '    return database.execute("SELECT * FROM leads WHERE name = \'" + name + "\'")\n'
+        },
+    ),
+    Mistake(
+        "SE-7",
+        "a setting read outside the settings file",
+        "orders_app/core/keys.py",
+        {f"{PY}/core/keys.py": 'import os\n\nKEY = os.environ["KEY"]\n'},
+    ),
+    # Last: the package stays in the sample's own environment.
+    Mistake(
+        "SE-3",
+        "a package with known holes",
+        "jinja2",
+        command=("uv", "pip", "install", "jinja2==2.10"),
+    ),
+)
+
 MISTAKES: dict[str, tuple[Mistake, ...]] = {
     "astro": ASTRO,
     "javascript-site": JAVASCRIPT,
     "nextjs": NEXTJS,
+    "python-service": PYTHON,
     "typescript-service": SERVICE,
-    "typescript-web": TYPESCRIPT_WEB,
+    "typescript-web": (*TYPESCRIPT_WEB, *WEB_APP),
 }
 
 
@@ -595,7 +726,7 @@ def plant_mistake(
     everything the check printed."""
     touched = {*mistake.files, *(path for path, _, _ in mistake.swaps)}
     folder = next(name for name in ("web", "server") if (project / name).is_dir())
-    if mistake.command:
+    if mistake.command and (project / folder / "package.json").is_file():
         touched |= {f"{folder}/package.json", f"{folder}/package-lock.json"}
     before = {name: _read(project / name) for name in touched}
     try:

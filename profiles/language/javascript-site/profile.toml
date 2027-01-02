@@ -24,7 +24,7 @@ code_roots = ["web/src"]
 
 setup = [
   "cd web && if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi",
-  "if [ -f web/playwright.config.ts ]; then cd web && if [ \"${PLAYBOOK_SETUP_CI:-}\" = 1 ]; then node_modules/.bin/playwright install --with-deps chromium; else node_modules/.bin/playwright install chromium; fi; else echo \"no browser installed: the checks that open one come with full projects only\"; fi",
+  "if [ -f web/playwright.config.js ]; then cd web && if [ \"${PLAYBOOK_SETUP_CI:-}\" = 1 ]; then node_modules/.bin/playwright install --with-deps chromium; else node_modules/.bin/playwright install chromium; fi; else echo \"no browser installed: the checks that open one come with full projects only\"; fi",
 ]
 
 ci_setup = [

@@ -18,6 +18,16 @@ const settingsReads = [
     "SE-7: read it in src/adapters/settings (loadSettings) and pass the value in",
 }));
 
+// A visitor's text that runs as code in someone else's browser (SE-2). A fixed text is fine.
+const textAsPageCode = [
+  "AssignmentExpression[left.property.name=/^(innerHTML|outerHTML|srcdoc)$/]:not([right.type='Literal'])",
+  "CallExpression[callee.property.name=/^(insertAdjacentHTML|createContextualFragment)$/]",
+  "CallExpression[callee.object.name='document'][callee.property.name=/^write(ln)?$/]",
+].map((selector) => ({
+  selector,
+  message: "SE-2: a text goes into the page as code; use textContent instead",
+}));
+
 // Anything that is not a file of the project, nor Astro's own (CQ-9). The owner approves a
 // package for the pages: add its name after astro.
 const outsidePackage = {
@@ -85,13 +95,24 @@ export default defineConfig([
     },
   },
   {
+    // The <script> parts of .astro files, which run in the visitor's browser.
+    files: ["**/*.astro/*.{js,ts}"],
+    rules: {
+      "no-eval": "error",
+      "no-implied-eval": "error",
+      "no-new-func": "error",
+      "no-restricted-syntax": ["error", ...settingsReads, ...textAsPageCode],
+    },
+  },
+  {
     // semgrep and dependency-cruiser can't read .astro files, so what they check elsewhere
     // is checked here: SE-2, SE-7, CQ-8 and CQ-9.
     files: ["**/*.astro"],
     rules: {
       // A visitor's text shown as page code can run in someone else's browser (SE-2).
       "astro/no-set-html-directive": "error",
-      "no-restricted-syntax": ["error", ...settingsReads],
+      "no-eval": "error",
+      "no-restricted-syntax": ["error", ...settingsReads, ...textAsPageCode],
       "no-restricted-imports": [
         "error",
         { patterns: [outsidePackage, insideAPart] },

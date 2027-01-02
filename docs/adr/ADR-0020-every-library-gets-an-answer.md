@@ -16,18 +16,19 @@ Nobody can build a tested set for every technology. But everybody can be told th
 
 ## Decision
 Option 1.
-- Each project lists what it uses, what checks it and why, in `docs/libraries.md`. `scripts/check` compares the list with the project's package files and with how its files end, and stops at a name that isn't there (EN-8, for small projects too).
+- Each project lists what it uses, what checks it and why, in `docs/libraries.md`. `scripts/check` compares the list with the project's package files and with how its files end, and stops at a name that isn't there (EN-8, for small projects too). It knows what is *not* code, such as documents and pictures. Anything else it doesn't recognise must be named, so a new kind of file can't slip by.
 - "No good tool" is an answer, with what is done instead. So is "it needs no check of its own". Silence is not.
 - The guide is data (`guide/*.toml`), with the maker, the official page and the date for each tool. It says what was tested, what was tried and what was only looked up. Nothing is installed from it without the owner's yes.
 - Four new sets: Next.js, Astro, plain HTML, CSS and JavaScript, and a TypeScript back end with Postgres. Each check is proven with a planted mistake (`tests/sample_mistakes.py`).
 
 ## Why
 - A machine can compare two lists. It can't judge an answer, but it can make sure there is one, and the owner reads it.
-- The planted mistakes earned their place at once: semgrep's sets for TypeScript, React, Node.js and Go missed most of the holes tried on them, though each check was "passing". The sets now use its default rules and six of our own (`.semgrep/safety.yml`).
+- The planted mistakes earned their place at once: semgrep's sets for TypeScript, React, Node.js and Go missed most of the holes tried on them, though each check was "passing". The sets now use its default rules and seven of our own (`.semgrep/safety.yml`).
 
 ## Consequences
 - Adding a library is one line more work. That is the point.
 - The check reads npm, Python, Go, Rust, PHP and Ruby package files. For another kind of package list it asks for a line by hand.
+- It can stop for a file nobody thinks of as code. One line in the list settles that, or `borrowed` in the map.
 - The guide goes out of date. Each entry has its date, and the skill looks things up again when they are old or missing.
 - Four more sets to keep up to date. The weekly samples say when one breaks.
 

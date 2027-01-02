@@ -27,6 +27,20 @@ def test_the_guide_breaks_none_of_its_rules() -> None:
     assert set(guide.ASKS) <= asked
 
 
+def test_a_ready_set_has_every_tool_the_guide_says_it_has() -> None:
+    found = profiles.find_profiles(ROOT / "profiles")
+    below = {"web-app": "typescript-web"}
+    for tech in (t for t in GUIDE.technologies if t.ready):
+        names = {tech.ready, below.get(tech.ready, tech.ready), "common"}
+        pages = [p for p in (ROOT / "profiles").glob("*/*/*") if p.parent.name in names]
+        pages = [p for p in pages if p.name in ("README.md", "profile.toml")]
+        text = "".join(p.read_text(encoding="utf-8") for p in pages).lower()
+        for check in tech.checks:
+            words = {check.tool.lower(), *(p.lower() for p in GUIDE.tools[check.tool].packages)}
+            assert any(word in text for word in words), (tech.name, check.tool)
+        assert tech.ready in found
+
+
 def test_the_guide_covers_what_people_build_with() -> None:
     names = {tech.name for tech in GUIDE.technologies}
     front = {"React", "Next.js", "Astro", "Vue", "Nuxt", "Svelte", "Angular", "Tailwind"}

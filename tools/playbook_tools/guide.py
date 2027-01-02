@@ -204,7 +204,7 @@ def check_table(guide: Guide, tech: Technology) -> list[str]:
 
 def _tested(tech: Technology) -> str:
     if tech.ready:
-        return f"Ready-made: `{tech.ready}`. Each check was tested with a planted mistake."
+        return f"The ready-made set `{tech.ready}` has these, each tested with a planted mistake."
     if tech.tried:
         return f"{tech.tried}."
     return f"Looked up on {tech.looked_up}, not tested by the playbook yet."
@@ -236,6 +236,18 @@ def undecided(root: Path, repo: Path) -> list[tuple[str, str]]:
     return [(name, path) for name, _, path in pairs]
 
 
+def _to_look_up(name: str, path: str) -> str:
+    """One line for a name the guide does not have. The checker names a file when it can't read
+    the packages in it, or when somebody else's code was copied in."""
+    if name == path.rsplit("/", 1)[-1]:
+        if ".min." in name:
+            return f"- `{name}` in {path}: somebody else's code, copied in. Find out what it is"
+        return f"- {path} is a list of packages this page can't read: go through each one in it"
+    if name.startswith("."):
+        return f"- files that end in `{name}`, such as {path}: find out what they are"
+    return f"- `{name}` in {path}"
+
+
 def suggestion(guide: Guide, names: list[tuple[str, str]]) -> str:
     """One page for the owner: what to check for each name, and what the guide does not know."""
     if not names:
@@ -265,7 +277,7 @@ def suggestion(guide: Guide, names: list[tuple[str, str]]) -> str:
             lines += [f"**No good tool:** {tech.gap}.", ""]
     if unknown:
         lines += ["## Not in the guide: look these up", ""]
-        lines += [f"- `{name}` in {path}" for name, path in unknown]
+        lines += [_to_look_up(name, path) for name, path in unknown]
         lines += [
             "",
             "Each one still needs an answer. It can be that it needs no check of its own, ",

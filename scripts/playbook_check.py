@@ -79,6 +79,7 @@ import difflib
 import fnmatch
 import json
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -127,47 +128,155 @@ LIBRARIES_HEADER = ("What we use", "What it does here", "What checks it", "Why",
 LIBRARIES_ROW = f"| {' | '.join(LIBRARIES_HEADER)} |"
 # What a ready-made set of checks writes instead of a date: it was decided with the project.
 AT_THE_START = "at the start"
-NO_ANSWER = frozenset({"", "?", "-", "–", "...", "todo", "tbd", "n/a", "no good tool"})
-NO_GOOD_TOOL = re.compile(r"`?no good tool\b", re.IGNORECASE)
+# Words that stand where an answer should be. The first kind is no answer whatever follows it.
+PUT_OFF = re.compile(r"(todo|tbd|fixme|xxx)\b")
+NO_ANSWER = frozenset(
+    {"none", "nothing", "later", "unknown", "n/a", "na", "pending", "undecided", "not sure"}
+    | {"not decided", "not decided yet", "not yet", "no idea", "no good tool", "same", "see above"}
+)
+NO_GOOD_TOOL = re.compile(r"no good tool\b[\s:.,;–—-]*")
 DECIDE = 'decide it with the set-up-checks skill ("no good tool" is an answer too)'
-# The languages a project can be written in, by how its files end. Docker is found by name.
+# The languages a project can be written in, by how its files end. Docker and GitHub Actions are
+# found by name, and a script without an ending by its first line.
 LANGUAGES = {
-    "Python": ".py",
+    "Python": ".py .pyi .pyw",
     "TypeScript": ".ts .tsx .mts .cts",
     "JavaScript": ".js .jsx .mjs .cjs",
-    "HTML": ".html .htm",
-    "CSS": ".css .scss .sass .less",
+    "HTML": ".html .htm .xhtml",
+    "CSS": ".css .scss .sass .less .styl .pcss",
     "Vue": ".vue",
     "Svelte": ".svelte",
     "Astro": ".astro",
+    "MDX": ".mdx",
     "Go": ".go",
     "Rust": ".rs",
     "Java": ".java",
     "Kotlin": ".kt .kts",
-    "Ruby": ".rb",
+    "Groovy": ".groovy",
+    "Ruby": ".rb .rake",
     "PHP": ".php",
     "C#": ".cs",
-    "F#": ".fs",
+    "F#": ".fs .fsx",
+    "Visual Basic": ".vb .vbs",
     "Swift": ".swift",
+    "Objective-C": ".m .mm",
     "Dart": ".dart",
     "Elixir": ".ex .exs",
-    "Scala": ".scala",
+    "Erlang": ".erl .hrl",
+    "Scala": ".scala .sc",
+    "Clojure": ".clj .cljs .cljc",
+    "Haskell": ".hs .lhs",
+    "OCaml": ".ml .mli",
+    "Julia": ".jl",
+    "Perl": ".pl .pm",
     "C": ".c .h",
-    "C++": ".cc .cpp .cxx .hpp",
+    "C++": ".cc .cpp .cxx .hpp .hh",
+    "Zig": ".zig",
+    "Nim": ".nim",
+    "Solidity": ".sol",
     "SQL": ".sql",
-    "Shell": ".sh .bash .zsh",
-    "R": ".r",
+    "Prisma": ".prisma",
+    "GraphQL": ".graphql .gql",
+    "Protocol Buffers": ".proto",
+    "Shell": ".sh .bash .zsh .fish .ksh",
+    "PowerShell": ".ps1 .psm1 .psd1",
+    "Batch": ".bat .cmd",
+    "R": ".r .rmd",
+    "Jupyter": ".ipynb",
     "Lua": ".lua",
-    "Terraform": ".tf",
+    "Terraform": ".tf .tfvars .hcl",
+    "Nix": ".nix",
+    "AppleScript": ".applescript .scpt",
+    "Handlebars": ".hbs .handlebars .mustache",
+    "EJS": ".ejs",
+    "ERB": ".erb",
+    "Twig": ".twig",
+    "Jinja": ".j2 .jinja .jinja2",
+    "Liquid": ".liquid",
+    "Nunjucks": ".njk",
+    "Pug": ".pug .jade",
+    "Razor": ".cshtml .razor",
 }
 LANGUAGE_OF = {end: name for name, ends in LANGUAGES.items() for end in ends.split()}
+# Files that are not code: documents, settings, pictures, sound, fonts, data and what tools
+# write. Any other ending that is not in LANGUAGES must be named, so nothing is used in silence.
+NOT_CODE = frozenset(
+    f".{end}"
+    for end in (
+        "md markdown txt text rst adoc pdf doc docx odt rtf xls xlsx ods ppt pptx odp key pages "
+        "numbers epub tex bib ics vcf eml cff license "
+        "json jsonc json5 jsonl ndjson geojson yaml yml toml ini cfg conf config properties env "
+        "example sample xml xsd xsl plist lock lockb sum mod work tmpl template in webmanifest "
+        "editorconfig props targets resx sln slnx strings xcstrings pbxproj xcscheme storyboard "
+        "xib entitlements xcconfig xcworkspacedata xcprivacy csproj fsproj vbproj gradle cabal "
+        "gemspec iml typed po pot mo "
+        "png jpg jpeg gif webp avif heic ico icns bmp tif tiff svg eps psd ai fig sketch cur "
+        "mp3 wav ogg m4a aac flac mp4 mov webm avi mkv srt vtt "
+        "woff woff2 ttf otf eot obj stl step glb gltf hdr lottie riv "
+        "csv tsv parquet db sqlite sqlite3 dat bin npy npz pkl pt onnx safetensors gguf h5 "
+        "zip gz tgz tar bz2 xz 7z jar war whl dmg apk ipa exe dll so dylib a o pyc class wasm "
+        "log bak orig rej patch diff snap map pem crt cer pub p12 keystore sig asc "
+        "puml mmd drawio excalidraw dot gitkeep keep"
+    ).split()
+)
+# The program in a script's first line, such as `#!/usr/bin/env python3`.
+FIRST_LINE = re.compile(r"#!\s*(?:\S*/env\s+(?:-S\s+)?)?(?:\S*/)?([A-Za-z]+)")
+STARTED_BY = {
+    **dict.fromkeys(("bash", "sh", "zsh", "dash", "ksh", "fish"), "Shell"),
+    **dict.fromkeys(("python", "uv", "pypy"), "Python"),
+    **dict.fromkeys(("node", "nodejs"), "JavaScript"),
+    **{"tsx": "TypeScript", "deno": "TypeScript", "bun": "TypeScript", "ruby": "Ruby"},
+    **{"perl": "Perl", "php": "PHP", "rscript": "R", "lua": "Lua", "pwsh": "PowerShell"},
+}
 # Package files this script cannot read. The list must name the file itself, which says that
 # somebody went through it.
 UNREAD_PACKAGES = re.compile(
-    r"pom\.xml|build\.gradle(\.kts)?|build\.sbt|Package\.swift|Podfile|pubspec\.yaml|mix\.exs"
-    r"|deno\.jsonc?|Pipfile|setup\.(py|cfg)|environment\.ya?ml|.+\.(cs|fs|vb)proj|packages\.config"
+    r"pom\.xml|build\.gradle(\.kts)?|libs\.versions\.toml|build\.sbt|Package\.swift|Podfile"
+    r"|Cartfile|pubspec\.yaml|mix\.exs|rebar\.config|deno\.jsonc?|package\.(json5|yaml)|bower\.json"
+    r"|libman\.json|importmap\.rb|Pipfile|setup\.(py|cfg)|environment\.ya?ml|pixi\.toml"
+    r"|.+\.(cs|fs|vb)proj|Directory\.Packages\.props|packages\.config|paket\.dependencies"
+    r"|.+\.gemspec|conanfile\.(txt|py)|vcpkg\.json|.+\.cabal|stack\.yaml|dune-project|.+\.opam"
+    r"|Project\.toml|DESCRIPTION|renv\.lock|build\.zig\.zon|.+\.(rockspec|nimble)|shard\.yml"
+    r"|deps\.edn|project\.clj|elm\.json|cpanfile|MODULE\.bazel|flake\.nix|Brewfile"
 )
-REQUIREMENTS = re.compile(r"(.+[-_.])?requirements([-_.].+)?\.txt")
+# A lock file whose own package file is not next to it is the only list there is.
+LOCKED: dict[str, tuple[str, ...]] = {
+    "package-lock.json": ("package.json",),
+    "yarn.lock": ("package.json",),
+    "pnpm-lock.yaml": ("package.json",),
+    "bun.lock": ("package.json",),
+    "bun.lockb": ("package.json",),
+    "poetry.lock": ("pyproject.toml",),
+    "uv.lock": ("pyproject.toml",),
+    "Pipfile.lock": ("Pipfile",),
+    "go.sum": ("go.mod", "go.work"),
+    "Cargo.lock": ("Cargo.toml",),
+    "composer.lock": ("composer.json",),
+    "Gemfile.lock": ("Gemfile",),
+}
+REQUIREMENTS = re.compile(r"(.*/)?((.+[-_.])?requirements([-_.].+)?|requirements/.+)\.(txt|in)")
+# Code loaded from a web address, in a page or a script. From these addresses the package's name
+# can be told; from any other, the address itself is the name.
+LOADED = re.compile(
+    r"<script\b[^>]*?\ssrc\s*=\s*[\"'{`]*(?:https?:)?//([^\"'`}\s>]+)"
+    r"|<link\b(?=[^>]*stylesheet)[^>]*?\shref\s*=\s*[\"'{`]*(?:https?:)?//([^\"'`}\s>]+)"
+    r"|(?:\bfrom|\bimport|\bimport\s*\(|\bimportScripts\s*\()\s*[\"']https?://([^\"'\s]+)"
+    r"|@import\s+(?:url\(\s*)?[\"']?(?:https?:)?//([^\"'\s)]+)",
+    re.IGNORECASE,
+)
+PACKAGE_ADDRESS = re.compile(
+    r"(?:cdn\.jsdelivr\.net/npm|unpkg\.com|esm\.sh|esm\.run|cdn\.skypack\.dev"
+    r"|cdnjs\.cloudflare\.com/ajax/libs|code\.jquery\.com|ga\.jspm\.io/npm:?)/?"
+    r"(?:v\d+/)?((?:@[\w.-]+/)?[A-Za-z][\w.-]*?)(?=@|/|-\d|\.min|\.js|\?|$)"
+)
+PAGE_LANGUAGES = frozenset(
+    "HTML CSS JavaScript TypeScript Vue Svelte Astro MDX EJS ERB Twig Jinja Liquid Nunjucks "
+    "Handlebars Razor PHP".split()
+)
+COPIED_LIBRARY = re.compile(r".+\.min\.(js|mjs|css)")
+SCRIPT_PACKAGES = re.compile(r"^# /// script\s*\n((?:#.*\n)*?)# ///\s*$", re.MULTILINE)
+GITHUB_WORKFLOW = re.compile(r"\.github/(workflows/[^/]+|actions/.+/action)\.ya?ml")
+BIGGEST_READ = 2_000_000
 NOT_INSTALLED_HERE = ("workspace:", "file:", "link:", "portal:")
 # What may stand between two test paths; anything else could be a path that lost its backticks.
 BETWEEN_TESTS = re.compile(r"<br\s*/?>|\band\b|[,\s]")
@@ -202,8 +311,20 @@ SKIPPED_IN_CODE_ROOTS = {"__pycache__"}
 INSTALLED_FOLDERS = frozenset(
     {"node_modules", "__pycache__", "venv", "dist", "build", "target", "vendor"}
 )
-# The one script of the kit that looks like the project's own code.
-KIT_SCRIPTS = frozenset({"scripts/playbook_check.py"})
+# The kit's own scripts: the playbook checks those.
+KIT_SCRIPTS = frozenset(
+    f"scripts/{name}"
+    for name in (
+        "check",
+        "cloud-start",
+        "doctor",
+        "merge",
+        "playbook_check.py",
+        "push-check",
+        "py",
+        "setup",
+    )
+)
 # Per kind of project: the stand-in's file name and the swap test's path under --tests.
 SWAP_KINDS: dict[str, tuple[str, str]] = {
     "javascript": ("fake.js", "{name}.test.js"),
@@ -816,6 +937,23 @@ def same_name(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name.strip()).lower()
 
 
+def plain_words(cell: str) -> str:
+    """A cell as it reads: without bold, code marks or line breaks, in small letters."""
+    return re.sub(r"<br\s*/?>|[*_`~]", " ", cell).strip().lower()
+
+
+def is_answer(cell: str) -> bool:
+    """Whether a cell says something. `No good tool` needs what is done instead, in words."""
+    words = plain_words(cell)
+    gap = NO_GOOD_TOOL.match(words)
+    if gap is not None:
+        words = words[gap.end() :]
+        if len(words.split()) < 3:
+            return False
+    bare = words.strip(" .:;,!?-–—")
+    return len(bare) > 1 and bare not in NO_ANSWER and PUT_OFF.match(bare) is None
+
+
 def decided_row(number: int, line: str) -> Decided:
     """One row of the libraries list; ValueError in plain words when an answer is missing."""
     cells = table_cells(line)
@@ -825,8 +963,8 @@ def decided_row(number: int, line: str) -> Decided:
     if not names:
         raise ValueError(f"line {number} names nothing in backticks, like `react`")
     for title, cell in zip(LIBRARIES_HEADER[1:4], cells[1:4], strict=True):
-        if cell.strip(" .:`").lower() in NO_ANSWER:
-            more = ": say what you do instead" if NO_GOOD_TOOL.match(cell) else ""
+        if not is_answer(cell):
+            more = ": say what you do instead" if NO_GOOD_TOOL.match(plain_words(cell)) else ""
             raise ValueError(f'line {number} ({names[0]}) has no answer under "{title}"{more}')
     if not has_date(cells[4]) and cells[4].lower() != AT_THE_START:
         raise ValueError(f"line {number} ({names[0]}) has no date, like 2027-01-31")
@@ -873,23 +1011,76 @@ def pyproject_names(text: str) -> set[str]:
     tables = [poetry, *map(as_table, as_table(poetry.get("group")).values())]
     for table in tables:
         for key in ("dependencies", "dev-dependencies"):
-            found |= set(as_table(table.get(key))) - {"python"}
-    own = as_table(as_table(tool.get("uv")).get("sources"))
+            packages = as_table(table.get(key)).items()
+            found |= {n for n, v in packages if "path" not in as_table(v)} - {"python"}
+    uv = as_table(tool.get("uv"))
+    found |= requirement_names(uv.get("dev-dependencies"))
+    for lines in as_table(as_table(tool.get("pdm")).get("dev-dependencies")).values():
+        found |= requirement_names(lines)
+    for env in as_table(as_table(tool.get("hatch")).get("envs")).values():
+        for key in ("dependencies", "extra-dependencies"):
+            found |= requirement_names(as_table(env).get(key))
+    pixi = as_table(tool.get("pixi"))
+    found |= (
+        set(as_table(pixi.get("dependencies"))) | set(as_table(pixi.get("pypi-dependencies")))
+    ) - {"python"}
+    own = as_table(uv.get("sources"))
     local = {n for n, where in own.items() if as_table(where).keys() & {"path", "workspace"}}
     return {name for name in found if same_name(name) not in set(map(same_name, local))}
 
 
 def requirements_names(text: str) -> set[str]:
-    lines = [line.split(" #")[0].strip() for line in text.splitlines()]
-    return requirement_names([line for line in lines if line and line[0] not in "#-./"])
+    """The packages of a requirements file. One that comes from an address is named by its `egg`,
+    or else by the last part of the address."""
+    found: set[str] = set()
+    for raw in text.splitlines():
+        line = re.sub(r"(^|\s)#.*$", "", raw).strip()
+        line = re.sub(r"^(-e|--editable)[\s=]+", "", line)
+        if not line or line[0] in "-./":
+            continue
+        address = re.match(r"(?:[a-z]+\+)?[a-z]+://\S+", line)
+        if address is None:
+            found |= requirement_names([line])
+            continue
+        egg = re.search(r"[#&]egg=([A-Za-z0-9._-]+)", line)
+        last = re.split(r"[@#?]", address[0].split("://", 1)[1].split("/", 1)[-1])[0]
+        name = last.rstrip("/").rsplit("/", 1)[-1].removesuffix(".git")
+        found.add(egg[1] if egg else re.split(r"-\d|\.(?:zip|tar|whl)", name)[0])
+    return found
+
+
+def included_files(path: str, text: str) -> set[str]:
+    """Other files a Python package file takes its packages from, as paths from the root."""
+    names = re.findall(r"^\s*(?:-r|--requirement)[\s=]+(\S+)", text, re.MULTILINE)
+    if path.endswith("pyproject.toml"):
+        setuptools = as_table(as_table(tomllib.loads(text).get("tool")).get("setuptools"))
+        dynamic = as_table(setuptools.get("dynamic"))
+        tables = [dynamic.get("dependencies")]
+        tables += as_table(dynamic.get("optional-dependencies")).values()
+        for table in tables:
+            files = as_table(table).get("file")
+            names += [files] if isinstance(files, str) else string_list({"file": files}, "file")
+    folder = posixpath.dirname(path)
+    return {posixpath.normpath(posixpath.join(folder, name)) for name in names}
 
 
 def go_names(text: str) -> set[str]:
-    blocks = re.findall(r"^require\s*\(([^)]*)\)", text, re.MULTILINE)
-    lines = [line for block in blocks for line in block.splitlines()]
-    lines += re.findall(r"^require\s+([^(\s].*)$", text, re.MULTILINE)
-    kept = [line.split() for line in lines if "// indirect" not in line]
-    return {words[0] for words in kept if words and not words[0].startswith("//")}
+    found: set[str] = set()
+    inside = False
+    for raw in text.splitlines():
+        line, _, comment = (part.strip() for part in raw.partition("//"))
+        words = line.replace("(", " ( ").split()
+        if words[:2] == ["require", "("]:
+            inside, words = True, words[2:]
+        elif words[:1] == ["require"]:
+            words = words[1:]
+        elif not inside:
+            continue
+        if words[:1] == [")"]:
+            inside = False
+        elif words and comment != "indirect":
+            found.add(words[0].strip('"'))
+    return found
 
 
 def cargo_names(text: str) -> set[str]:
@@ -922,13 +1113,33 @@ PACKAGE_READERS: dict[str, Callable[[str], set[str]]] = {
     "Cargo.toml": cargo_names,
     "composer.json": composer_names,
     "Gemfile": gem_names,
+    "gems.rb": gem_names,
 }
 
 
-def package_reader(name: str) -> Callable[[str], set[str]] | None:
-    if REQUIREMENTS.fullmatch(name):
+def package_reader(path: str) -> Callable[[str], set[str]] | None:
+    if REQUIREMENTS.fullmatch(path):
         return requirements_names
-    return PACKAGE_READERS.get(name)
+    return PACKAGE_READERS.get(path.rsplit("/", 1)[-1])
+
+
+def loaded_names(text: str) -> set[str]:
+    """What a page or script loads from a web address: the package's name, or the address."""
+    found: set[str] = set()
+    for groups in LOADED.findall(re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)):
+        address = next(part for part in groups if part)
+        package = PACKAGE_ADDRESS.match(address)
+        found.add(package[1] if package else address.split("/", 1)[0].split("?", 1)[0])
+    return found
+
+
+def script_names(text: str) -> set[str]:
+    """The packages a single Python script lists in its own first lines (`# /// script`)."""
+    block = SCRIPT_PACKAGES.search(text)
+    if block is None:
+        return set()
+    lines = [line.removeprefix("#").removeprefix(" ") for line in block[1].splitlines()]
+    return requirement_names(tomllib.loads("\n".join(lines)).get("dependencies"))
 
 
 def project_files(root: Path) -> list[str]:
@@ -942,16 +1153,32 @@ def project_files(root: Path) -> list[str]:
         return sorted(name for name in names if (root / name).is_file())
     found: list[str] = []
     for folder, folders, files in os.walk(root):
-        folders[:] = [f for f in folders if f not in INSTALLED_FOLDERS and not f.startswith(".")]
+        folders[:] = [
+            f
+            for f in folders
+            if f == ".github" or (f not in INSTALLED_FOLDERS and not f.startswith("."))
+        ]
         found += [(Path(folder) / file).relative_to(root).as_posix() for file in files]
     return sorted(found)
 
 
-def language_of(path: str) -> str | None:
+def language_of(path: str, first_line: str = "") -> str | None:
+    """The language of a file; its ending when this script does not know it; None when the file
+    is not code. A file without an ending is known by its first line."""
     name = path.rsplit("/", 1)[-1]
-    if re.fullmatch(r"(.+\.)?[Dd]ockerfile(\..+)?|(docker-)?compose(\..+)?\.ya?ml", name):
+    if re.fullmatch(
+        r"(.+\.)?([Dd]ocker|[Cc]ontainer)file(\..+)?|(docker-)?compose(\..+)?\.ya?ml", name
+    ):
         return "Docker"
-    return LANGUAGE_OF.get(os.path.splitext(name)[1].lower())
+    if name in ("Makefile", "makefile", "GNUmakefile") or name.endswith(".mk"):
+        return "Make"
+    if name == "CMakeLists.txt" or name.endswith(".cmake"):
+        return "CMake"
+    end = os.path.splitext(name)[1].lower()
+    started = FIRST_LINE.match(first_line)
+    if end in ("", ".") or end[1:].isdigit():
+        return STARTED_BY.get(started[1].lower(), started[1]) if started else None
+    return LANGUAGE_OF.get(end) or (None if end in NOT_CODE else end)
 
 
 @dataclass
@@ -963,29 +1190,86 @@ class InUse:
     problems: list[str]
 
 
+def read_file(root: Path, path: str) -> str:
+    """A text file, with or without the mark some Windows tools put first."""
+    return (root / path).read_text(encoding="utf-8-sig")
+
+
+def own_packages(root: Path, paths: Sequence[str]) -> set[str]:
+    """The names of the project's own npm packages: one may use another."""
+    found: set[str] = set()
+    for path in paths:
+        if path.rsplit("/", 1)[-1] == "package.json":
+            try:
+                name = as_table(json.loads(read_file(root, path))).get("name")
+            except (OSError, ValueError):
+                continue  # in_use() reports it.
+            if isinstance(name, str):
+                found.add(name)
+    return found
+
+
+def names_in(root: Path, path: str, used: InUse) -> set[str]:
+    """The libraries one file names, and its language."""
+    name = path.rsplit("/", 1)[-1]
+    reader = package_reader(path)
+    if reader is not None:
+        return reader(read_file(root, path))
+    folder = (root / path).parent
+    alone = name in LOCKED and not any((folder / own).is_file() for own in LOCKED[name])
+    if alone or UNREAD_PACKAGES.fullmatch(name):
+        used.unread.append(path)
+        return {name}
+    found: set[str] = {name} if COPIED_LIBRARY.fullmatch(name) else set()
+    text = ""
+    if (root / path).stat().st_size <= BIGGEST_READ and os.path.splitext(name)[1] not in NOT_CODE:
+        try:
+            text = read_file(root, path)
+        except UnicodeDecodeError:
+            text = ""  # Not text, so nothing in it can be read. Its ending still counts.
+    language = language_of(path, text.partition("\n")[0])
+    if language is not None:
+        found.add(language)
+    if language in PAGE_LANGUAGES and name not in found:
+        found |= loaded_names(text)
+    if language == "Python":
+        found |= script_names(text)
+    return found
+
+
 def in_use(root: Path) -> InUse:
-    """Go through the project's own files: the kit's, the documents and borrowed code aside."""
+    """Go through the project's own files: the kit's, hidden and borrowed ones aside."""
     data, _ = load_map(root)
     borrowed = string_list(data or {}, "borrowed")
     used = InUse({}, [], [])
-    for path in project_files(root):
-        parts = path.split("/")
-        own = path in KIT_SCRIPTS or parts[0] == "docs" or any(p[0] == "." for p in parts)
-        if own or any(matches(path, pattern) for pattern in borrowed):
+    paths = [
+        path
+        for path in project_files(root)
+        if path not in KIT_SCRIPTS and not any(matches(path, pattern) for pattern in borrowed)
+    ]
+    if any(GITHUB_WORKFLOW.fullmatch(path) for path in paths):
+        where = [path for path in paths if GITHUB_WORKFLOW.fullmatch(path)]
+        used.found["GitHub Actions"] = where
+    own = own_packages(root, paths)
+    todo = [path for path in paths if not any(part[0] == "." for part in path.split("/"))]
+    seen = {path for path in todo if package_reader(path) is not None}
+    for path in todo:
+        try:
+            names = names_in(root, path, used)
+            if REQUIREMENTS.fullmatch(path) or path.endswith("pyproject.toml"):
+                more = included_files(path, read_file(root, path)) - seen
+                for other in sorted(more):
+                    if (root / other).is_file() and not other.startswith("../"):
+                        seen.add(other)
+                        for name in requirements_names(read_file(root, other)):
+                            used.found.setdefault(name, []).append(other)
+        except (OSError, ValueError) as error:
+            fix = "fix the file, or leave it out with `borrowed` in .playbook/map.toml if it is not"
+            used.problems.append(
+                problem(path, f"cannot be read: {error}", f"{fix} your project's own")
+            )
             continue
-        names: set[str] = set()
-        reader = package_reader(parts[-1])
-        if reader is not None:
-            try:
-                names = reader((root / path).read_text(encoding="utf-8"))
-            except (OSError, ValueError, UnicodeDecodeError) as error:
-                what = f"cannot be read: {error}"
-                used.problems.append(problem(path, what, "fix the file, then run the check again"))
-        elif UNREAD_PACKAGES.fullmatch(parts[-1]):
-            used.unread.append(path)
-            names = {parts[-1]}
-        language = language_of(path)
-        for name in names | ({language} if language is not None else set()):
+        for name in names - (own if path.endswith("package.json") else set()):
             used.found.setdefault(name, []).append(path)
     return used
 
@@ -1009,6 +1293,9 @@ def undecided(used: InUse, rows: Sequence[Decided]) -> list[str]:
             what = f"is a list of packages this check can't read, and {LIBRARIES} doesn't name it"
             fix = f"add a line for each library in it, and one for `{names[0]}` itself: {DECIDE}"
             lines.append(problem(path, what, fix))
+        elif names[0].startswith("."):
+            what = f"ends in `{names[0]}`, which this check doesn't know"
+            lines.append(problem(path, what, f"say what it is: {DECIDE}"))
         else:
             it = "it" if len(names) == 1 else "them"
             what = f"uses {and_list(names)}, and nobody has decided what checks {it}"
@@ -1035,7 +1322,12 @@ def check_libraries(root: Path) -> tuple[list[str], list[str]]:
         return problems, []
     here = {same_name(name) for name in used.found}
     notes: list[str] = []
-    gaps = [name for row in rows if NO_GOOD_TOOL.match(row.checked_by) for name in row.names]
+    gaps = [
+        name
+        for row in rows
+        if NO_GOOD_TOOL.match(plain_words(row.checked_by))
+        for name in row.names
+    ]
     if gaps:
         notes.append(f"no good tool for {and_list(gaps)}: {LIBRARIES} says what is done instead")
     # A ready-made set names what its setup will install, so its lines can be ahead of the files.
@@ -1043,8 +1335,9 @@ def check_libraries(root: Path) -> tuple[list[str], list[str]]:
     gone = [name for row in dated for name in row.names if same_name(name) not in here]
     if gone and not used.unread:
         notes.append(
-            f"{and_list(gone)} {'is' if len(gone) == 1 else 'are'} not used any more: "
-            f"take the name out of {LIBRARIES}"
+            f"{and_list(gone)} {'is' if len(gone) == 1 else 'are'} in {LIBRARIES} but not in the "
+            "files. A service, such as payments or email, stays on the list. A library you took "
+            "out can go"
         )
     return [], notes or [
         f"every language and library has its checks decided ({len(here)})"

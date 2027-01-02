@@ -69,9 +69,22 @@ def test_no_good_tool_is_an_answer_and_is_said_on_every_run(tmp_path: Path) -> N
     code, out = libraries(tmp_path, row("stripe", "No good tool: a person tries a test payment"))
     assert code == 0
     assert "EN-8: no good tool for `stripe`" in out
+    bold = row("stripe", "**No good tool:** a person tries a test payment")
+    assert "EN-8: no good tool for `stripe`" in libraries(tmp_path, bold)[1]
 
 
-@pytest.mark.parametrize("empty", ["", "?", "TODO", "-", "tbd", "No good tool", "`no good tool`."])
+@pytest.mark.parametrize("answer", ["Nothing more", "pytest", "go vet", "None of its own: Vitest"])
+def test_a_short_answer_is_an_answer(tmp_path: Path, answer: str) -> None:
+    npm(tmp_path, dependencies={"stripe": "1.0.0"})
+    assert libraries(tmp_path, row("stripe", answer))[0] == 0
+
+
+@pytest.mark.parametrize(
+    "empty",
+    ["", "?", "??", "-", "—", "...", "<br>", "TODO", "tbd", "**TODO**", "TODO: decide", "none"]
+    + ["Nothing", "later", "not decided yet", "Not sure.", "No good tool", "`no good tool`."]
+    + ["No good tool: todo", "**No good tool:** later"],
+)
 def test_an_empty_answer_is_not_an_answer(tmp_path: Path, empty: str) -> None:
     npm(tmp_path, dependencies={"stripe": "1.0.0"})
     code, out = libraries(tmp_path, row("stripe", empty))
@@ -111,9 +124,9 @@ def test_a_library_that_is_gone_is_named_but_does_not_stop_anything(tmp_path: Pa
     npm(tmp_path, dependencies={"react": "19.0.0"})
     code, out = libraries(tmp_path, row("react moment"))
     assert code == 0
-    assert "`moment` is not used any more" in out
+    assert "`moment` is in docs/libraries.md but not in the files. A service" in out
     ahead = row("moment", when="at the start")  # Its setup has not run yet.
-    assert "not used any more" not in libraries(tmp_path, row("react"), ahead)[1]
+    assert "not in the files" not in libraries(tmp_path, row("react"), ahead)[1]
 
 
 PACKAGES = {
@@ -176,7 +189,7 @@ def test_a_package_file_it_cannot_read_must_be_named(tmp_path: Path, name: str) 
     assert f"{name}: is a list of packages this check can't read" in out
     code, out = libraries(tmp_path, row("Kotlin"), row(f"{name} spring-boot"))
     assert code == 0
-    assert "not used any more" not in out, "it can't know that here"
+    assert "not in the files" not in out, "it can't know that here"
 
 
 def test_a_broken_package_file_fails(tmp_path: Path) -> None:
@@ -191,7 +204,6 @@ def test_installed_hidden_kit_and_borrowed_files_are_not_the_project_s(tmp_path:
         "node_modules/x/package.json",
         ".venv/a.py",
         ".agents/a.sh",
-        "docs/example.go",
         "scripts/playbook_check.py",
         "samples/go.mod",
     ):
@@ -209,3 +221,153 @@ def test_with_git_ignored_files_do_not_count_and_new_ones_do(tmp_path: Path) -> 
     assert libraries(tmp_path)[0] == 0
     write(tmp_path, "new.rb", "x = 1\n")  # Not even added yet.
     assert "new.rb: uses `Ruby`" in libraries(tmp_path)[1]
+
+
+def found(root: Path, files: dict[str, str]) -> set[str]:
+    for name, text in files.items():
+        write(root, name, text)
+    used = checker.in_use(root)
+    assert used.problems == []
+    return set(used.found)
+
+
+@pytest.mark.parametrize(
+    ("files", "names"),
+    [
+        ({"requirements/base.txt": "Django==5\nstripe\n"}, {"Django", "stripe"}),
+        ({"requirements.in": "celery\n"}, {"celery"}),
+        ({"requirements.txt": "\ufeffstripe==1\nflask\n"}, {"stripe", "flask"}),
+        ({"requirements.txt": "-r more.txt\na\n", "more.txt": "b\n"}, {"a", "b"}),
+        ({"requirements.txt": "-e git+https://x.test/me/tool.git@v1#egg=kit\n"}, {"kit"}),
+        ({"requirements.txt": "git+https://x.test/me/tool.git\n-e .\n"}, {"tool"}),
+        (
+            {"go.mod": "module x\nrequire (\n\ta.io/gin v1 // web (http)\n\tb.io/pay v1\n)\n"},
+            {"a.io/gin", "b.io/pay"},
+        ),
+        ({"pyproject.toml": '[tool.uv]\ndev-dependencies = ["a"]\n'}, {"a"}),
+        ({"pyproject.toml": '[tool.pdm.dev-dependencies]\nx = ["a"]\n'}, {"a"}),
+        ({"pyproject.toml": '[tool.hatch.envs.t]\ndependencies = ["a"]\n'}, {"a"}),
+        ({"pyproject.toml": '[tool.poetry.dependencies]\na = "1"\nb = {path = "b"}\n'}, {"a"}),
+        (
+            {
+                "pyproject.toml": "[tool.setuptools.dynamic]\n"
+                'dependencies = {file = ["needs.txt"]}\n',
+                "needs.txt": "a\n",
+            },
+            {"a"},
+        ),
+        ({"gems.rb": "gem 'rails'\n"}, {"rails"}),
+        ({"tool.py": '# /// script\n# dependencies = ["rich"]\n# ///\n'}, {"rich", "Python"}),
+        ({"yarn.lock": "x"}, {"yarn.lock"}),
+        ({"package.json": "{}", "yarn.lock": "x"}, set[str]()),
+        (
+            {
+                "package.json": '\ufeff{"dependencies": {"ui": "*", "react": "1"}}',
+                "packages/ui/package.json": '{"name": "ui"}',
+            },
+            {"react"},
+        ),
+    ],
+)
+def test_no_place_for_packages_is_missed(
+    tmp_path: Path, files: dict[str, str], names: set[str]
+) -> None:
+    assert found(tmp_path, files) == names
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["libs.versions.toml", "x.gemspec", "conanfile.txt", "vcpkg.json", "x.cabal", "package.json5"]
+    + ["setup.py", "mix.exs"],
+)
+def test_more_package_files_it_cannot_read_must_be_named(tmp_path: Path, name: str) -> None:
+    assert found(tmp_path, {name: "x"}) == {name}
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "language"),
+    [
+        ("Main.hs", "", "Haskell"),
+        ("run.ps1", "", "PowerShell"),
+        ("n.ipynb", "{}", "Jupyter"),
+        ("schema.prisma", "", "Prisma"),
+        ("page.mdx", "", "MDX"),
+        ("tool", "#!/usr/bin/env python3\n", "Python"),
+        ("tool", "#!/bin/bash\n", "Shell"),
+        ("tool", "#!/usr/bin/env -S node --flag\n", "JavaScript"),
+        ("Makefile", "", "Make"),
+        ("docs/index.html", "", "HTML"),
+        ("docs/app.js", "", "JavaScript"),
+        ("play.brainfog", "", ".brainfog"),
+    ],
+)
+def test_every_language_is_noticed(tmp_path: Path, name: str, text: str, language: str) -> None:
+    assert found(tmp_path, {name: text}) == {language}
+
+
+def test_a_language_it_does_not_know_stops_the_work_too(tmp_path: Path) -> None:
+    write(tmp_path, "play.brainfog", "+")
+    code, out = libraries(tmp_path)
+    assert code == 1
+    assert "play.brainfog: ends in `.brainfog`, which this check doesn't know" in out
+    assert libraries(tmp_path, row(".brainfog"))[0] == 0
+
+
+def test_documents_settings_and_pictures_are_not_languages(tmp_path: Path) -> None:
+    names = (
+        "README.md",
+        "LICENSE",
+        "a.json",
+        "b.yaml",
+        "c.png",
+        "d.csv",
+        "e.PDF",
+        "man.1",
+        "NOTES",
+    )
+    assert found(tmp_path, dict.fromkeys(names, "text")) == set[str]()
+
+
+@pytest.mark.parametrize(
+    ("code", "name"),
+    [
+        ('<script src="https://js.stripe.com/v3/"></script>', "js.stripe.com"),
+        ("<script async src='//cdn.jsdelivr.net/npm/@scope/kit@1.2/x.js'></script>", "@scope/kit"),
+        ('<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>', "jquery"),
+        (
+            '<link href="https://unpkg.com/leaflet@1.9/dist/leaflet.css" rel="stylesheet" />',
+            "leaflet",
+        ),
+        (
+            '<script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.1/m.js"></script>',
+            "moment",
+        ),
+        ('<script type="module">import r from "https://esm.sh/react@19";</script>', "react"),
+        ('<script>import("https://esm.sh/v135/vue");</script>', "vue"),
+    ],
+)
+def test_a_library_from_a_web_address_is_noticed(tmp_path: Path, code: str, name: str) -> None:
+    assert found(tmp_path, {"index.html": f"{code}\n"}) == {"HTML", name}
+
+
+def test_what_a_page_only_links_to_is_not_a_library(tmp_path: Path) -> None:
+    page = (
+        '<a href="https://example.com/a.js">x</a>\n<img src="https://x.test/a.png" />\n'
+        '<!-- <script src="https://old.test/a.js"></script> -->\n'
+        '<link rel="canonical" href="https://x.test/" />\n<script src="main.js"></script>\n'
+    )
+    assert found(tmp_path, {"index.html": page}) == {"HTML"}
+
+
+def test_a_copied_library_is_noticed(tmp_path: Path) -> None:
+    names = {"jquery.min.js", "JavaScript"}
+    assert found(tmp_path, {"web/jquery.min.js": "x"}) == names
+
+
+def test_github_actions_count(tmp_path: Path) -> None:
+    assert found(tmp_path, {".github/workflows/a.yml": "on: push\n"}) == {"GitHub Actions"}
+
+
+def test_a_broken_example_says_how_to_leave_it_out(tmp_path: Path) -> None:
+    write(tmp_path, "tests/fixtures/package.json", "{")
+    assert "leave it out with `borrowed` in .playbook/map.toml" in libraries(tmp_path)[1]

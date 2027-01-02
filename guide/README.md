@@ -16,7 +16,7 @@ This page is made from `technologies.toml` and `tools.toml`, next to it. Change 
 
 ### TypeScript
 
-Ready-made: `typescript-web`. Each check was tested with a planted mistake. [Official page](https://www.typescriptlang.org/).
+The ready-made set `typescript-web` has these, each tested with a planted mistake. [Official page](https://www.typescriptlang.org/).
 
 | The question | Tool | Made by | Why |
 |---|---|---|---|
@@ -31,7 +31,7 @@ Ready-made: `typescript-web`. Each check was tested with a planted mistake. [Off
 
 ### JavaScript
 
-Ready-made: `javascript-site`. Each check was tested with a planted mistake. [Official page](https://developer.mozilla.org/en-US/docs/Web/JavaScript).
+The ready-made set `javascript-site` has these, each tested with a planted mistake. [Official page](https://developer.mozilla.org/en-US/docs/Web/JavaScript).
 
 | The question | Tool | Made by | Why |
 |---|---|---|---|
@@ -40,12 +40,13 @@ Ready-made: `javascript-site`. Each check was tested with a planted mistake. [Of
 | Is every value the right kind? | [TypeScript](https://www.typescriptlang.org/) | Microsoft | Can read plain JavaScript too, and catches a value of the wrong kind |
 | Does it still work? | [Vitest](https://vitest.dev/) | the Vitest team | Tells you when a change breaks something that worked |
 | Is the code safe? | [semgrep](https://semgrep.dev/) | Semgrep Inc. | Finds common unsafe patterns |
+| Are the packages safe? | [npm audit](https://docs.npmjs.com/cli/commands/npm-audit) | npm (GitHub) | Finds packages with known security holes |
 
 **semgrep:** Use its default set (p/default). Its small sets for one language missed most of the security holes tried on them on 2027-01-01. For JavaScript and TypeScript, add the playbook's own rules: `.semgrep/safety.yml` in a ready-made set.
 
 ### Python
 
-Ready-made: `python-service`. Each check was tested with a planted mistake. [Official page](https://docs.python.org/3/).
+The ready-made set `python-service` has these, each tested with a planted mistake. [Official page](https://docs.python.org/3/).
 
 | The question | Tool | Made by | Why |
 |---|---|---|---|
@@ -155,7 +156,7 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 
 ### CSS
 
-Ready-made: `web-app`. Each check was tested with a planted mistake. [Official page](https://developer.mozilla.org/en-US/docs/Web/CSS).
+The ready-made set `web-app` has these, each tested with a planted mistake. [Official page](https://developer.mozilla.org/en-US/docs/Web/CSS).
 
 | The question | Tool | Made by | Why |
 |---|---|---|---|
@@ -173,10 +174,11 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 | Does it still work? | [Testing Library](https://testing-library.com/) | the Testing Library team | Tests a part of the screen the way a person uses it |
 | Do the screens work? | [Playwright](https://playwright.dev/) | Microsoft | Clicks through the screens in a real browser |
 | Can everyone use it? | [axe](https://www.deque.com/axe/) | Deque Systems | Finds common problems for people with disabilities |
+| Are the packages safe? | [npm audit](https://docs.npmjs.com/cli/commands/npm-audit) | npm (GitHub) | Finds packages with known security holes |
 
 ### Next.js
 
-Ready-made: `nextjs`. Each check was tested with a planted mistake. [Official page](https://nextjs.org/docs/app/guides/testing).
+The ready-made set `nextjs` has these, each tested with a planted mistake. [Official page](https://nextjs.org/docs/app/guides/testing).
 
 | The question | Tool | Made by | Why |
 |---|---|---|---|
@@ -185,12 +187,13 @@ Ready-made: `nextjs`. Each check was tested with a planted mistake. [Official pa
 | Does it still work? | [Vitest](https://vitest.dev/) | the Vitest team | Tests the rules and the simple parts of a screen |
 | Do the screens work? | [Playwright](https://playwright.dev/) | Microsoft | The Next.js guide's own advice for parts that load data on the server |
 | Is it fast? | [Lighthouse](https://github.com/GoogleChrome/lighthouse-ci) | Google's Chrome team | Catches slow pages |
+| Are the packages safe? | [npm audit](https://docs.npmjs.com/cli/commands/npm-audit) | npm (GitHub) | Finds packages with known security holes |
 
 **No good tool:** Semgrep's own set for Next.js is empty today, so a reviewer looks at what the server sends to the browser.
 
 ### Astro
 
-Ready-made: `astro`. Each check was tested with a planted mistake. [Official page](https://docs.astro.build/en/guides/testing/).
+The ready-made set `astro` has these, each tested with a planted mistake. [Official page](https://docs.astro.build/en/guides/testing/).
 
 | The question | Tool | Made by | Why |
 |---|---|---|---|
@@ -198,6 +201,7 @@ Ready-made: `astro`. Each check was tested with a planted mistake. [Official pag
 | Is the code tidy? | [Astro's ESLint rules](https://ota-meshi.github.io/eslint-plugin-astro/) | ota-meshi, a community developer | Catches mistakes in .astro files, missing picture descriptions too |
 | Do the screens work? | [Playwright](https://playwright.dev/) | Microsoft | Clicks through the built site |
 | Is it fast? | [Lighthouse](https://github.com/GoogleChrome/lighthouse-ci) | Google's Chrome team | Catches slow pages |
+| Are the packages safe? | [npm audit](https://docs.npmjs.com/cli/commands/npm-audit) | npm (GitHub) | Finds packages with known security holes |
 
 ### Vue
 
@@ -210,6 +214,7 @@ Tried on 2027-01-01 in a small project, with planted mistakes. Playwright and ax
 | Does it still work? | [Vue Test Utils](https://test-utils.vuejs.org/) | the Vue team | Tests one part of the screen |
 | Do the screens work? | [Playwright](https://playwright.dev/) | Microsoft | Clicks through the screens in a real browser |
 | Can everyone use it? | [axe](https://www.deque.com/axe/) | Deque Systems | Finds common problems for people with disabilities |
+| Are the packages safe? | [npm audit](https://docs.npmjs.com/cli/commands/npm-audit) | npm (GitHub) | Finds packages with known security holes |
 
 ### Nuxt
 
@@ -221,6 +226,7 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 | Does it still work? | [Nuxt Test Utils](https://nuxt.com/docs/getting-started/testing) | the Nuxt team | Tests parts that need Nuxt around them |
 | Is every value the right kind? | [vue-tsc](https://vuejs.org/guide/typescript/overview.html) | the Vue team | Reads the .vue files |
 | Do the screens work? | [Playwright](https://playwright.dev/) | Microsoft | Clicks through the screens in a real browser |
+| Are the packages safe? | [npm audit](https://docs.npmjs.com/cli/commands/npm-audit) | npm (GitHub) | Finds packages with known security holes |
 
 ### Svelte
 
@@ -232,6 +238,7 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 | Is the code tidy? | [Svelte's ESLint rules](https://sveltejs.github.io/eslint-plugin-svelte/) | the Svelte team | Catches mistakes in .svelte files |
 | Does it still work? | [Vitest](https://vitest.dev/) | the Vitest team | The Svelte guide's own choice for tests |
 | Do the screens work? | [Playwright](https://playwright.dev/) | Microsoft | Clicks through the screens in a real browser |
+| Are the packages safe? | [npm audit](https://docs.npmjs.com/cli/commands/npm-audit) | npm (GitHub) | Finds packages with known security holes |
 
 ### Angular
 
@@ -243,6 +250,7 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 | Is the code tidy? | [Angular's ESLint rules](https://www.npmjs.com/package/angular-eslint) | the angular-eslint team | Catches mistakes in the code and the templates |
 | Do the screens work? | [Playwright](https://playwright.dev/) | Microsoft | Clicks through the screens in a real browser |
 | Can everyone use it? | [axe](https://www.deque.com/axe/) | Deque Systems | Finds common problems for people with disabilities |
+| Are the packages safe? | [npm audit](https://docs.npmjs.com/cli/commands/npm-audit) | npm (GitHub) | Finds packages with known security holes |
 
 ### Tailwind
 
@@ -265,6 +273,7 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 | Does it still work? | [supertest](https://www.npmjs.com/package/supertest) | the ladjs community | Calls each address and checks the answer, without starting a server |
 | Is the code safe? | [semgrep](https://semgrep.dev/) | Semgrep Inc. | Has a rule set just for Express |
 | Is it fast? | [autocannon](https://www.npmjs.com/package/autocannon) | Matteo Collina | Measures how fast the server answers when it is busy |
+| Are the packages safe? | [npm audit](https://docs.npmjs.com/cli/commands/npm-audit) | npm (GitHub) | Finds packages with known security holes |
 
 **semgrep:** Use its default set (p/default). Its small sets for one language missed most of the security holes tried on them on 2027-01-01. For JavaScript and TypeScript, add the playbook's own rules: `.semgrep/safety.yml` in a ready-made set.
 
@@ -277,6 +286,7 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 | Does it still work? | [Vitest](https://vitest.dev/) | the Vitest team | Fastify can call its own addresses in a test, so nothing else is needed |
 | Is the code safe? | [semgrep](https://semgrep.dev/) | Semgrep Inc. | Finds common unsafe patterns |
 | Is it fast? | [autocannon](https://www.npmjs.com/package/autocannon) | Matteo Collina | Measures how fast the server answers when it is busy |
+| Are the packages safe? | [npm audit](https://docs.npmjs.com/cli/commands/npm-audit) | npm (GitHub) | Finds packages with known security holes |
 
 **semgrep:** Use its default set (p/default). Its small sets for one language missed most of the security holes tried on them on 2027-01-01. For JavaScript and TypeScript, add the playbook's own rules: `.semgrep/safety.yml` in a ready-made set.
 
@@ -289,6 +299,7 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 | Does it still work? | [Vitest](https://vitest.dev/) | the Vitest team | Hono can call its own addresses in a test, so nothing else is needed |
 | Is the code safe? | [semgrep](https://semgrep.dev/) | Semgrep Inc. | Finds common unsafe patterns |
 | Is it fast? | [autocannon](https://www.npmjs.com/package/autocannon) | Matteo Collina | Measures how fast the server answers when it is busy |
+| Are the packages safe? | [npm audit](https://docs.npmjs.com/cli/commands/npm-audit) | npm (GitHub) | Finds packages with known security holes |
 
 **semgrep:** Use its default set (p/default). Its small sets for one language missed most of the security holes tried on them on 2027-01-01. For JavaScript and TypeScript, add the playbook's own rules: `.semgrep/safety.yml` in a ready-made set.
 
@@ -302,12 +313,13 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 | Does it still work? | [supertest](https://www.npmjs.com/package/supertest) | the ladjs community | Calls each address and checks the answer |
 | Is the code safe? | [semgrep](https://semgrep.dev/) | Semgrep Inc. | Finds common unsafe patterns |
 | Is it fast? | [autocannon](https://www.npmjs.com/package/autocannon) | Matteo Collina | Measures how fast the server answers when it is busy |
+| Are the packages safe? | [npm audit](https://docs.npmjs.com/cli/commands/npm-audit) | npm (GitHub) | Finds packages with known security holes |
 
 **semgrep:** Use its default set (p/default). Its small sets for one language missed most of the security holes tried on them on 2027-01-01. For JavaScript and TypeScript, add the playbook's own rules: `.semgrep/safety.yml` in a ready-made set.
 
 ### FastAPI
 
-Ready-made: `python-service`. Each check was tested with a planted mistake. [Official page](https://fastapi.tiangolo.com/tutorial/testing/).
+Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https://fastapi.tiangolo.com/tutorial/testing/).
 
 | The question | Tool | Made by | Why |
 |---|---|---|---|
@@ -329,7 +341,7 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 
 ### Flask
 
-Ready-made: `python-service`. Each check was tested with a planted mistake. [Official page](https://flask.palletsprojects.com/en/stable/testing/).
+Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https://flask.palletsprojects.com/en/stable/testing/).
 
 | The question | Tool | Made by | Why |
 |---|---|---|---|
@@ -353,7 +365,7 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 
 ### Postgres
 
-Ready-made: `typescript-service`. Each check was tested with a planted mistake. [Official page](https://www.postgresql.org/docs/).
+The ready-made set `typescript-service` has these, each tested with a planted mistake. [Official page](https://www.postgresql.org/docs/).
 
 | The question | Tool | Made by | Why |
 |---|---|---|---|
@@ -414,11 +426,11 @@ Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https:/
 
 ### GitHub Actions
 
-Ready-made: `common`. Each check was tested with a planted mistake. [Official page](https://docs.zizmor.sh/).
+Looked up on 2027-01-01, not tested by the playbook yet. [Official page](https://docs.zizmor.sh/).
 
 | The question | Tool | Made by | Why |
 |---|---|---|---|
-| Is the automation safe? | [The playbook's own checks](https://github.com/SutraNayan/ai-engineering-playbook) | this playbook | Every outside step is pinned to one exact version |
+| Is the automation safe? | [The playbook's own checks](https://github.com/SutraNayan/ai-engineering-playbook) | this playbook | Comes with every project: every outside step is pinned to one exact version |
 | Is the code safe? | [zizmor](https://docs.zizmor.sh/) | the zizmor team | Finds ways a stranger could misuse your automation |
 
 ### Shell

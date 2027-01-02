@@ -242,10 +242,10 @@ workdir = "server"
 publisher = "The engineering playbook's own checker, scripts/playbook_check.py, copied into every project; standard library only, no outside package; checked 2026-12-26"
 
 [answers.SE-2]
-tool = "semgrep, Python rules (p/python)"
-command = "uvx semgrep@1.188.0 scan --config p/python --error --metrics=off --quiet __package__"
+tool = "semgrep, its default and Python rules"
+command = "uvx semgrep@1.188.0 scan --config p/default --config p/python --error --metrics=off --quiet __package__"
 workdir = "server"
-publisher = "Semgrep Inc., LGPL-2.1 licence; github.com/semgrep/semgrep; on PyPI since 2020-05-06, latest release 1.188.0 (2026-12-02), about 24 million downloads last month (pypistats.org); the p/python rules come from Semgrep's registry at semgrep.dev; used in Maya; checked 2026-12-08"
+publisher = "Semgrep Inc., LGPL-2.1 licence; github.com/semgrep/semgrep; on PyPI since 2020-05-06, latest release 1.188.0 (2026-12-02), about 24 million downloads last month (pypistats.org); the p/default and p/python rules come from Semgrep's registry at semgrep.dev; used in Maya; checked 2026-12-08"
 
 [answers.SE-7]
 tool = "semgrep, settings rule (.semgrep/settings.yml)"

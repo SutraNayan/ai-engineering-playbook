@@ -21,6 +21,7 @@ QUESTIONS = load_questions(ROOT / "playbook" / "questions.toml")
 SETS = sorted(MISTAKES)
 WEB = ("astro", "javascript-site", "nextjs")
 FOLDER = {**dict.fromkeys([*WEB, "typescript-web"], "web"), "typescript-service": "server"}
+WITH_NPM = sorted(FOLDER)
 TYPESCRIPT = load_profile(LANGUAGES / "typescript-web")
 # Files that say the same in every set that has them: change one, change them all.
 SAME = (
@@ -44,8 +45,25 @@ def files(name: str) -> Path:
 
 @pytest.mark.parametrize("name", SETS)
 def test_every_check_has_a_planted_mistake(name: str) -> None:
-    answered = {qid for qid, answer in profile(name).answers.items() if answer.gap is None}
+    sets = [profile(name)]
+    if name == "typescript-web":  # Its mistakes include those of the set on top of it.
+        sets.append(load_profile(ROOT / "profiles" / "product" / "web-app"))
+    answered = {q for one in sets for q, answer in one.answers.items() if answer.gap is None}
     assert {m.qid for m in MISTAKES[name]} == answered
+
+
+def test_every_ready_set_has_planted_mistakes() -> None:
+    found = find_profiles(ROOT / "profiles")
+    assert set(MISTAKES) == {name for name, one in found.items() if one.kind == "language"}
+
+
+@pytest.mark.parametrize("name", sorted(find_profiles(ROOT / "profiles")))
+def test_setup_looks_for_files_the_set_has(name: str) -> None:
+    """`if [ -f web/x ]` on a name the set never writes would skip that step in silence."""
+    (folder,) = (ROOT / "profiles").glob(f"*/{name}")
+    for path in re.findall(r"\[ -f ([\w./-]+)", "\n".join(load_profile(folder).setup)):
+        if not path.endswith(("package-lock.json", "uv.lock")):  # Setup itself writes those.
+            assert list(folder.glob(f"files/*/{path}*")), path
 
 
 @pytest.mark.parametrize("name", WEB)
@@ -54,7 +72,7 @@ def test_a_web_set_answers_the_screen_questions(name: str) -> None:
     assert {"RE-4", "AC-1", "PE-1"} <= set(profile(name).answers)
 
 
-@pytest.mark.parametrize("name", SETS)
+@pytest.mark.parametrize("name", WITH_NPM)
 def test_shared_files_are_the_same_in_every_set(name: str) -> None:
     for path in SAME:
         own = files(name) / path
@@ -64,11 +82,11 @@ def test_shared_files_are_the_same_in_every_set(name: str) -> None:
 
 def test_the_safety_rules_are_the_same_in_every_set() -> None:
     found = list(LANGUAGES.glob("*/files/full/*/.semgrep/safety.yml"))
-    assert {path.parents[4].name for path in found} >= set(SETS)
+    assert {path.parents[4].name for path in found} == set(WITH_NPM)
     assert len({path.read_bytes() for path in found}) == 1
 
 
-@pytest.mark.parametrize("name", SETS)
+@pytest.mark.parametrize("name", WITH_NPM)
 def test_shared_tools_have_the_same_versions(name: str) -> None:
     def packages(path: Path) -> dict[str, str]:
         data = json.loads(path.read_text(encoding="utf-8"))

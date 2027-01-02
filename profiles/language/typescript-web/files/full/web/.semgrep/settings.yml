@@ -18,7 +18,7 @@
 # so an adapters/settings/ folder deeper inside it is still checked (tried on 2026-12-30).
 rules:
   - id: settings-read-in-one-place
-    languages: [typescript]
+    languages: [javascript, typescript]
     severity: HIGH
     message: >-
       SE-7: this code reads an environment variable outside the settings adapter →
