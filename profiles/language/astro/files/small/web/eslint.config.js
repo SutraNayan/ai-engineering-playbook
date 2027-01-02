@@ -52,11 +52,7 @@ export default defineConfig([
       // A visitor's text shown as page code can run in someone else's browser.
       "astro/no-set-html-directive": "error",
       "no-eval": "error",
-      "no-restricted-syntax": [
-        "error",
-        ...settingsReads,
-        ...textAsPageCode,
-      ],
+      "no-restricted-syntax": ["error", ...settingsReads, ...textAsPageCode],
     },
   },
 ]);

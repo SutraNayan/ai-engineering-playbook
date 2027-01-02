@@ -430,9 +430,14 @@ def assert_bent_run_fails(
 def test_sample_mistakes_are_all_caught(name: str, builds: Builds, tmp_path: Path) -> None:
     sample = next(s for s in SAMPLES if s.languages == (name,) and s.size == "full")
     project = tmp_path / sample.id
-    shutil.copytree(builds.get(sample).project, project, symlinks=True)
+    # A copied .venv still runs the programs of the sample it came from: make a new one.
+    unwanted = shutil.ignore_patterns(".venv")
+    shutil.copytree(builds.get(sample).project, project, symlinks=True, ignore=unwanted)
+    if (project / "server" / "uv.lock").is_file():
+        must_pass(project / "server", "uv", "sync")
     missed: list[str] = []
     for mistake in MISTAKES[name]:
+        wait_for_old_preview(project)
         code, output = plant_mistake(project, mistake, one_check)
         if code == 0 or mistake.shows not in output:
             missed.append(f"{mistake.qid} {mistake.what}: exit {code}\n{output[-1500:]}")
